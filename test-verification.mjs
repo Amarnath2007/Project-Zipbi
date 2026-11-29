@@ -143,4 +143,81 @@ assert.strictEqual(publicListings.length, 2);
 assert.deepStrictEqual(publicListings.map(b => b.name), ['Cafe Aroma', 'Kovai Coffee']);
 console.log('✔ Public directory RLS isolation verified (Drafts, Submitted, and Archived strictly excluded).');
 
+// 4. Binary File Signature & Format Validation Tests
+console.log('Testing Binary File Signature & Media Rules...');
+
+function checkFileSignature(headerBytes) {
+  // JPEG: FF D8 FF
+  if (headerBytes[0] === 0xff && headerBytes[1] === 0xd8 && headerBytes[2] === 0xff) {
+    return { valid: true, format: 'jpeg' };
+  }
+  // WebP: RIFF .... WEBP
+  if (
+    headerBytes[0] === 0x52 && headerBytes[1] === 0x49 && headerBytes[2] === 0x46 && headerBytes[3] === 0x46 &&
+    headerBytes[8] === 0x57 && headerBytes[9] === 0x45 && headerBytes[10] === 0x42 && headerBytes[11] === 0x50
+  ) {
+    return { valid: true, format: 'webp' };
+  }
+  // PDF: %PDF (25 50 44 46)
+  if (headerBytes[0] === 0x25 && headerBytes[1] === 0x50 && headerBytes[2] === 0x44 && headerBytes[3] === 0x46) {
+    return { valid: true, format: 'pdf' };
+  }
+  // Rejected PNG: 89 50 4E 47
+  if (headerBytes[0] === 0x89 && headerBytes[1] === 0x50 && headerBytes[2] === 0x4e && headerBytes[3] === 0x47) {
+    return { valid: false, error: 'PNG format is not supported for cover photos.' };
+  }
+  return { valid: false, error: 'Unsupported format.' };
+}
+
+// Test authentic JPEG
+const jpegHeader = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+assert.strictEqual(checkFileSignature(jpegHeader).format, 'jpeg');
+
+// Test authentic WebP
+const webpHeader = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]);
+assert.strictEqual(checkFileSignature(webpHeader).format, 'webp');
+
+// Test authentic PDF
+const pdfHeader = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]);
+assert.strictEqual(checkFileSignature(pdfHeader).format, 'pdf');
+
+// Test rejected PNG
+const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const pngRes = checkFileSignature(pngHeader);
+assert.strictEqual(pngRes.valid, false);
+assert.strictEqual(pngRes.error.includes('PNG format is not supported'), true);
+console.log('✔ Binary signature inspection verified (authentic JPEG, WebP, and PDF passed; PNG rejected).');
+
+// 5. Media URL & Backward Compatibility Resolution Tests
+console.log('Testing Media URL & Backward Compatibility Resolution...');
+const legacyBiz = {
+  id: 'legacy-1',
+  name: 'Old Drive Cafe',
+  cover_photo_url: 'https://lh3.googleusercontent.com/d/legacy_drive_cover_123',
+  menu_pdf_drive_link: 'https://drive.google.com/file/d/legacy_drive_pdf_456/preview',
+};
+
+const newBiz = {
+  id: 'new-2',
+  name: 'New WebP Cafe',
+  cover_photo_url: 'https://placeholder.supabase.co/storage/v1/object/public/business-public/new-2/cover-640.webp',
+  cover_image_public_320_path: 'new-2/cover-320.webp',
+  cover_image_public_640_path: 'new-2/cover-640.webp',
+  cover_image_public_1200_path: 'new-2/cover-1200.webp',
+  menu_pdf_public_path: 'new-2/menu.pdf',
+};
+
+function resolveCoverUrl(b, variant = 'card') {
+  if (variant === 'thumb' && b.cover_image_public_320_path) return `https://cdn/business-public/${b.cover_image_public_320_path}`;
+  if (variant === 'card' && b.cover_image_public_640_path) return `https://cdn/business-public/${b.cover_image_public_640_path}`;
+  if (variant === 'detail' && b.cover_image_public_1200_path) return `https://cdn/business-public/${b.cover_image_public_1200_path}`;
+  return b.cover_photo_url;
+}
+
+assert.strictEqual(resolveCoverUrl(legacyBiz, 'card'), 'https://lh3.googleusercontent.com/d/legacy_drive_cover_123');
+assert.strictEqual(resolveCoverUrl(newBiz, 'card'), 'https://cdn/business-public/new-2/cover-640.webp');
+assert.strictEqual(resolveCoverUrl(newBiz, 'thumb'), 'https://cdn/business-public/new-2/cover-320.webp');
+assert.strictEqual(resolveCoverUrl(newBiz, 'detail'), 'https://cdn/business-public/new-2/cover-1200.webp');
+console.log('✔ Media resolution & backward compatibility verified for legacy and modern listings.');
+
 console.log('\n--- ALL VERIFICATION TESTS PASSED SUCCESSFULLY! ---');

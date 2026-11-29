@@ -105,6 +105,7 @@ The database is built on PostgreSQL with Supabase migrations located in `supabas
 | `010_reverification_and_review_enhancements.sql` | Resubmission workflow, feedback loop, and status transition audit logs |
 | `011_add_shop_timings.sql` | General opening & closing hours column (`shop_timings`) and validation |
 | `012_permanent_business_deletion.sql` | Transactional permanent business deletion function (`delete_business_permanently`) and audit logging |
+| `013_media_storage_and_archival.sql` | Direct Supabase Storage buckets, storage RLS policies, WebP optimization variants, and Google Drive archival columns |
 
 ---
 

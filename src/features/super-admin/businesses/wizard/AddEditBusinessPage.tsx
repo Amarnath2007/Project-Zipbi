@@ -53,6 +53,7 @@ export const AddEditBusinessPage: React.FC = () => {
   const [isLoadingExisting, setIsLoadingExisting] = useState(isEditMode);
   const [existingBusiness, setExistingBusiness] = useState<Business | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [tempBizId] = useState(() => id || crypto.randomUUID());
 
   // Form State
   const [formData, setFormData] = useState({
@@ -70,8 +71,10 @@ export const AddEditBusinessPage: React.FC = () => {
     shop_timings: '9:00 AM – 10:00 PM',
     cover_photo_url: '',
     cover_photo_drive_id: undefined as string | undefined,
+    cover_image_storage_path: undefined as string | undefined,
     menu_pdf_drive_link: '' as string | undefined,
     menu_pdf_drive_id: undefined as string | undefined,
+    menu_pdf_storage_path: undefined as string | undefined,
   });
 
   const [categories, setCategories] = useState<LocalCategory[]>(DEFAULT_CATEGORIES);
@@ -108,8 +111,10 @@ export const AddEditBusinessPage: React.FC = () => {
             shop_timings: biz.shop_timings || getDisplayTimings(biz) || '9:00 AM – 10:00 PM',
             cover_photo_url: biz.cover_photo_url || '',
             cover_photo_drive_id: biz.cover_photo_drive_id,
+            cover_image_storage_path: biz.cover_image_storage_path || undefined,
             menu_pdf_drive_link: biz.menu_pdf_drive_link || '',
             menu_pdf_drive_id: biz.menu_pdf_drive_id || undefined,
+            menu_pdf_storage_path: biz.menu_pdf_storage_path || undefined,
           });
 
           if (cats && cats.length > 0) {
@@ -396,6 +401,7 @@ export const AddEditBusinessPage: React.FC = () => {
             formData={formData}
             updateFormData={updateFormData}
             errors={errors}
+            businessId={id || tempBizId}
           />
         )}
         {currentStep === 5 && (

@@ -483,8 +483,15 @@ export const zipbiApi = {
       opening_hours: input.opening_hours || buildWeeklyHoursFromTimings(),
       cover_photo_url: input.cover_photo_url || 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=800',
       cover_photo_drive_id: input.cover_photo_drive_id || undefined,
+      cover_image_storage_path: input.cover_image_storage_path || null,
+      cover_image_public_320_path: input.cover_image_public_320_path || null,
+      cover_image_public_640_path: input.cover_image_public_640_path || null,
+      cover_image_public_1200_path: input.cover_image_public_1200_path || null,
       menu_pdf_drive_link: input.menu_pdf_drive_link || null,
       menu_pdf_drive_id: input.menu_pdf_drive_id || null,
+      menu_pdf_storage_path: input.menu_pdf_storage_path || null,
+      menu_pdf_public_path: input.menu_pdf_public_path || null,
+      media_archival_status: input.media_archival_status || 'not_applicable',
       status: newStatus,
       created_by: effectiveUserId,
       submitted_at: newStatus === 'submitted' ? new Date().toISOString() : undefined,
@@ -512,6 +519,8 @@ export const zipbiApi = {
   async updateBusiness(id: string, updates: Partial<Business>, updatedCategories?: any[]): Promise<Business> {
     const cleanUpdates = { ...updates };
     delete (cleanUpdates as any).created_at;
+    delete (cleanUpdates as any).cover_photo_preview_url;
+    delete (cleanUpdates as any).menu_pdf_preview_url;
     (cleanUpdates as any).updated_at = new Date().toISOString();
 
     if (cleanUpdates.shop_timings && !cleanUpdates.opening_hours) {
@@ -738,6 +747,99 @@ export const zipbiApi = {
   },
 
   async approveAndPublishBusiness(id: string): Promise<Business> {
+    const biz = await this.getBusinessById(id);
+    if (!biz) throw new Error('Business not found for approval.');
+
+    // 1. Process media if stored in private submission storage
+    let publishedMedia: {
+      cover320Path: string;
+      cover640Path: string;
+      cover1200Path: string;
+      menuPdfPath?: string;
+      coverPublicUrl: string;
+      menuPublicUrl?: string;
+    } | null = null;
+
+    if (biz.cover_image_storage_path) {
+      try {
+        const { mediaStorage } = await import('@/lib/services/mediaStorage');
+        const coverBlob = await mediaStorage.downloadSubmissionBlob('business-submissions', biz.cover_image_storage_path);
+        let pdfBlob: Blob | null = null;
+        if (biz.menu_pdf_storage_path) {
+          try {
+            pdfBlob = await mediaStorage.downloadSubmissionBlob('menu-submissions', biz.menu_pdf_storage_path);
+          } catch (e) {
+            console.warn('[approveAndPublishBusiness] PDF download warning:', e);
+          }
+        }
+        publishedMedia = await mediaStorage.publishMedia(id, coverBlob, pdfBlob);
+      } catch (mediaErr: any) {
+        console.error('[approveAndPublishBusiness] Media optimization & publication failed:', mediaErr);
+        throw new Error(`Media publication failed: ${mediaErr.message || 'Unable to process WebP variants'}. Business remains unpublished.`);
+      }
+    }
+
+    // 2. Execute atomic database update via RPC or direct update
+    if (publishedMedia) {
+      try {
+        const { data: rpcData, error: rpcErr } = await supabase.rpc('record_media_publication', {
+          p_business_id: id,
+          p_cover_public_320: publishedMedia.cover320Path,
+          p_cover_public_640: publishedMedia.cover640Path,
+          p_cover_public_1200: publishedMedia.cover1200Path,
+          p_menu_public: publishedMedia.menuPdfPath || null,
+          p_cover_url: publishedMedia.coverPublicUrl,
+          p_menu_pdf_url: publishedMedia.menuPublicUrl || null,
+        });
+
+        if (!rpcErr && rpcData?.success) {
+          invalidateAllDataCaches();
+          broadcastSyncEvent('BUSINESS_APPROVED', { businessId: id });
+          const updated = await this.getBusinessById(id);
+          // Trigger asynchronous Google Drive archival
+          if (updated) {
+            import('@/lib/services/driveArchival').then(({ driveArchival }) => {
+              driveArchival.archiveBusinessMedia(updated).catch(err => {
+                console.warn('[approveAndPublishBusiness] Background archival notice:', err);
+              });
+            });
+            return updated;
+          }
+        }
+      } catch (_) {}
+
+      // Fallback direct update for published media
+      const { data: { user: authUser } } = await supabase.auth.getUser();
+      const currentUser = getSessionUser();
+      const approvedBy = authUser?.id || currentUser?.id;
+
+      const updated = await this.updateBusiness(id, {
+        status: 'published',
+        cover_image_public_320_path: publishedMedia.cover320Path,
+        cover_image_public_640_path: publishedMedia.cover640Path,
+        cover_image_public_1200_path: publishedMedia.cover1200Path,
+        menu_pdf_public_path: publishedMedia.menuPdfPath || null,
+        cover_photo_url: publishedMedia.coverPublicUrl,
+        menu_pdf_drive_link: publishedMedia.menuPublicUrl || biz.menu_pdf_drive_link,
+        approved_by: approvedBy && approvedBy.length > 20 ? approvedBy : undefined,
+        approved_at: new Date().toISOString(),
+        is_archived: false,
+        media_archival_status: 'pending',
+      });
+
+      broadcastSyncEvent('BUSINESS_APPROVED', { businessId: id });
+
+      // Trigger asynchronous Google Drive archival
+      import('@/lib/services/driveArchival').then(({ driveArchival }) => {
+        driveArchival.archiveBusinessMedia(updated).catch(err => {
+          console.warn('[approveAndPublishBusiness] Background archival notice:', err);
+        });
+      });
+
+      return updated;
+    }
+
+    // 3. Fallback for legacy businesses (using Google Drive link directly)
     try {
       const { data: rpcData, error: rpcErr } = await supabase.rpc('approve_business', {
         p_business_id: id,
@@ -764,6 +866,15 @@ export const zipbiApi = {
     return updated;
   },
 
+  async retryDriveArchival(id: string): Promise<void> {
+    const biz = await this.getBusinessById(id);
+    if (!biz) throw new Error('Business not found for archival retry.');
+    const { driveArchival } = await import('@/lib/services/driveArchival');
+    await driveArchival.archiveBusinessMedia(biz);
+    invalidateAllDataCaches();
+    broadcastSyncEvent('BUSINESS_UPDATED', { businessId: id });
+  },
+
   async archiveBusiness(id: string): Promise<Business> {
     const updated = await this.updateBusiness(id, {
       is_archived: true,
@@ -786,7 +897,11 @@ export const zipbiApi = {
   async cleanupBusinessStorageFiles(biz: Business | null): Promise<void> {
     if (!biz) return;
     try {
-      // 1. Check cover photo URL for Supabase storage paths
+      // 1. Clean all new 4-bucket media via mediaStorage service
+      const { mediaStorage } = await import('@/lib/services/mediaStorage');
+      await mediaStorage.purgeAllBusinessMedia(biz);
+
+      // 2. Check cover photo URL for legacy Supabase storage paths
       if (biz.cover_photo_url && biz.cover_photo_url.includes('/storage/v1/object/public/')) {
         const parts = biz.cover_photo_url.split('/storage/v1/object/public/')[1];
         if (parts) {
@@ -797,7 +912,7 @@ export const zipbiApi = {
           }
         }
       }
-      // 2. Check menu PDF URL for Supabase storage paths
+      // 3. Check menu PDF URL for legacy Supabase storage paths
       if (biz.menu_pdf_drive_link && biz.menu_pdf_drive_link.includes('/storage/v1/object/public/')) {
         const parts = biz.menu_pdf_drive_link.split('/storage/v1/object/public/')[1];
         if (parts) {
@@ -808,12 +923,6 @@ export const zipbiApi = {
           }
         }
       }
-      // 3. Remove standard folder buckets if populated
-      await Promise.allSettled([
-        supabase.storage.from('businesses').remove([`${biz.id}`]),
-        supabase.storage.from('business-photos').remove([`${biz.id}`]),
-        supabase.storage.from('menus').remove([`${biz.id}`]),
-      ]);
     } catch (err) {
       console.warn('[cleanupBusinessStorageFiles] Non-fatal storage cleanup warning:', err);
     }

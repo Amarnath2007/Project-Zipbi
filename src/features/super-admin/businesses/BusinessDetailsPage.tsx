@@ -19,7 +19,8 @@ import {
   Archive,
   RotateCcw,
   FileText,
-  AlertTriangle
+  AlertTriangle,
+  RefreshCw
 } from 'lucide-react';
 import { zipbiApi } from '@/lib/supabase/client';
 import { Business, MenuCategory, MenuItem, ActivityLog, FoodType } from '@/types';
@@ -68,6 +69,24 @@ export const BusinessDetailsPage: React.FC = () => {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  // Drive Archival Retry State
+  const [isRetryingArchival, setIsRetryingArchival] = useState(false);
+  const [archivalError, setArchivalError] = useState<string | null>(null);
+
+  const handleRetryArchival = async () => {
+    if (!business) return;
+    try {
+      setIsRetryingArchival(true);
+      setArchivalError(null);
+      await zipbiApi.retryDriveArchival(business.id);
+      await loadAllData();
+    } catch (err: any) {
+      setArchivalError(err.message || 'Failed to retry Google Drive archival.');
+    } finally {
+      setIsRetryingArchival(false);
+    }
+  };
 
   const handleDeletePermanently = async () => {
     if (!business) return;
@@ -642,45 +661,199 @@ export const BusinessDetailsPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: PHOTOS */}
+      {/* TAB 3: PHOTOS & MEDIA */}
       {activeTab === 'photos' && (
-        <Card className="p-6 space-y-4 animate-fade-in max-w-2xl">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">Cover Photo</h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Primary visual asset stored as verified public URL in Supabase
-              </p>
+        <div className="space-y-6 max-w-3xl animate-fade-in">
+          {/* Cover Photo & Optimized WebP Variants */}
+          <Card className="p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Cover Photo & Optimized Variants</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Optimized WebP images generated for responsive public delivery
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setIsReplacePhotoModalOpen(true)}
+              >
+                Replace Photo
+              </Button>
             </div>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setIsReplacePhotoModalOpen(true)}
-            >
-              Replace Photo
-            </Button>
-          </div>
 
-          <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-xs relative bg-slate-50">
-            <img
-              src={business.cover_photo_url}
-              alt={business.name}
-              className="w-full h-72 object-cover"
-            />
-          </div>
+            <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-xs relative bg-slate-50 aspect-video max-h-80">
+              <img
+                src={business.cover_photo_url}
+                alt={business.name}
+                className="w-full h-full object-cover"
+              />
+            </div>
 
-          <div className="text-xs text-slate-500">
-            <span className="font-semibold text-slate-700">Source Link: </span>
-            <a
-              href={business.cover_photo_url}
-              target="_blank"
-              rel="noreferrer"
-              className="text-teal-600 hover:underline break-all"
-            >
-              {business.cover_photo_url}
-            </a>
-          </div>
-        </Card>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+              <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Thumbnail (320px)</span>
+                <p className="text-xs font-mono text-slate-700 truncate">
+                  {business.cover_image_public_320_path ? '✓ Ready (WebP)' : 'Legacy URL'}
+                </p>
+              </div>
+              <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Card (640px)</span>
+                <p className="text-xs font-mono text-slate-700 truncate">
+                  {business.cover_image_public_640_path ? '✓ Ready (WebP)' : 'Legacy URL'}
+                </p>
+              </div>
+              <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Detail (1200px)</span>
+                <p className="text-xs font-mono text-slate-700 truncate">
+                  {business.cover_image_public_1200_path ? '✓ Ready (WebP)' : 'Legacy URL'}
+                </p>
+              </div>
+            </div>
+
+            <div className="text-xs text-slate-500 pt-1">
+              <span className="font-semibold text-slate-700">Public Live URL: </span>
+              <a
+                href={business.cover_photo_url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-teal-600 hover:underline break-all"
+              >
+                {business.cover_photo_url}
+              </a>
+            </div>
+          </Card>
+
+          {/* PDF Menu Card (if attached) */}
+          {(business.menu_pdf_public_path || business.menu_pdf_drive_link || business.menu_pdf_storage_path) && (
+            <Card className="p-6 space-y-3">
+              <h3 className="text-sm font-bold text-slate-900">Official PDF Menu Card</h3>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-200">
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-800">
+                      {business.name} Menu Card (PDF)
+                    </h4>
+                    <p className="text-[11px] text-slate-400 font-mono mt-0.5">
+                      {business.menu_pdf_public_path ? `Public path: ${business.menu_pdf_public_path}` : 'PDF Document'}
+                    </p>
+                  </div>
+                </div>
+
+                <a
+                  href={business.menu_pdf_drive_link || '#'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-600 hover:text-teal-700 bg-white hover:bg-slate-100 border border-slate-200 px-3.5 py-2 rounded-xl transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Open PDF</span>
+                </a>
+              </div>
+            </Card>
+          )}
+
+          {/* Google Drive Automated Archival Card */}
+          <Card className="p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <span>Google Drive Archival Status</span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                    business.media_archival_status === 'completed'
+                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                      : business.media_archival_status === 'processing'
+                      ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                      : business.media_archival_status === 'failed'
+                      ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                      : business.media_archival_status === 'pending'
+                      ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                      : 'bg-slate-100 text-slate-600 border border-slate-200'
+                  }`}>
+                    {business.media_archival_status || 'not_applicable'}
+                  </span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Original media backup preserved in configured Google Drive hierarchy
+                </p>
+              </div>
+
+              {business.status === 'published' && business.media_archival_status !== 'completed' && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={handleRetryArchival}
+                  isLoading={isRetryingArchival}
+                  className="bg-teal-600 hover:bg-teal-700 text-white rounded-xl"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 mr-1" />
+                  Retry Archival
+                </Button>
+              )}
+            </div>
+
+            {archivalError && (
+              <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 p-3 rounded-xl flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{archivalError}</span>
+              </p>
+            )}
+
+            {business.media_archival_error && business.media_archival_status === 'failed' && (
+              <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 p-3 rounded-xl space-y-1">
+                <p className="font-bold">Archival Notice:</p>
+                <p className="text-[11px] leading-relaxed">{business.media_archival_error}</p>
+              </div>
+            )}
+
+            <div className="space-y-2 text-xs text-slate-600">
+              {business.drive_folder_id && (
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+                  <span className="font-medium text-slate-500">Drive Folder:</span>
+                  <a
+                    href={`https://drive.google.com/drive/folders/${business.drive_folder_id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-teal-600 hover:underline font-mono inline-flex items-center gap-1"
+                  >
+                    <span>{business.drive_folder_id}</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              )}
+
+              {business.cover_image_drive_file_id && (
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+                  <span className="font-medium text-slate-500">Cover Image Drive File ID:</span>
+                  <span className="font-mono text-slate-700">{business.cover_image_drive_file_id}</span>
+                </div>
+              )}
+
+              {business.menu_pdf_drive_file_id && (
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+                  <span className="font-medium text-slate-500">PDF Menu Drive File ID:</span>
+                  <span className="font-mono text-slate-700">{business.menu_pdf_drive_file_id}</span>
+                </div>
+              )}
+
+              {business.media_archived_at && (
+                <div className="flex items-center justify-between py-1.5">
+                  <span className="font-medium text-slate-500">Archived At:</span>
+                  <span className="text-slate-700">{formatDateTime(business.media_archived_at)}</span>
+                </div>
+              )}
+
+              {!business.drive_folder_id && business.media_archival_status !== 'failed' && (
+                <p className="text-xs text-slate-400 italic py-2">
+                  Original media is stored securely in Supabase Storage. Archival to Google Drive will execute automatically when Apps Script Web App is configured.
+                </p>
+              )}
+            </div>
+          </Card>
+        </div>
       )}
 
       {/* TAB 4: ACTIVITY AUDIT TRAIL */}

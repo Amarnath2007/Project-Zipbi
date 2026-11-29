@@ -33,6 +33,9 @@ import { LocationPickerMap } from '@/components/map/LocationPickerMap';
 import { parseGoogleDriveUrl, validateImageUrl, parseGoogleDrivePdfUrl, validatePdfAccessibility } from '@/lib/utils/gdrive';
 import { isValidGoogleMapsUrl, parseGoogleMapsLink } from '@/lib/utils/maps';
 import { parseMenuText, ParsedCategory } from '@/lib/utils/menuParser';
+import { CoverPhotoUpload } from '@/components/shared/CoverPhotoUpload';
+import { PdfMenuUpload } from '@/components/shared/PdfMenuUpload';
+import { mediaStorage } from '@/lib/services/mediaStorage';
 import { PRICE_LEVEL_OPTIONS, formatPriceLevel, getDisplayTimings } from '@/lib/utils/formatters';
 import { SearchableLocalityCombobox } from '@/components/shared/SearchableLocalityCombobox';
 import { ShopTimingsInput } from '@/components/shared/ShopTimingsInput';
@@ -56,7 +59,7 @@ export const NormalAdminWizardPage: React.FC = () => {
   const editBusinessId = searchParams.get('edit');
 
   const [step, setStep] = useState<number>(1);
-  const [businessId, setBusinessId] = useState<string | null>(editBusinessId || null);
+  const [businessId, setBusinessId] = useState<string>(() => editBusinessId || crypto.randomUUID());
 
   // Form State
   const [formData, setFormData] = useState({
@@ -71,10 +74,14 @@ export const NormalAdminWizardPage: React.FC = () => {
     google_maps_url: '',
     latitude: 11.0168,
     longitude: 76.9558,
-    cover_photo_url: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=800',
+    cover_photo_url: '',
     cover_photo_drive_id: '',
+    cover_image_storage_path: '',
+    cover_photo_preview_url: '',
     menu_pdf_drive_link: '',
     menu_pdf_drive_id: '',
+    menu_pdf_storage_path: '',
+    menu_pdf_preview_url: '',
   });
 
   // Validation errors
@@ -84,18 +91,11 @@ export const NormalAdminWizardPage: React.FC = () => {
   const [mapsExtracted, setMapsExtracted] = useState<boolean>(false);
   const [isPinAdjusted, setIsPinAdjusted] = useState<boolean>(false);
 
-  // Cover photo validation state
-  const [rawDriveUrl, setRawDriveUrl] = useState('');
-  const [isPhotoValidating, setIsPhotoValidating] = useState(false);
-  const [photoAccessible, setPhotoAccessible] = useState<boolean | null>(true);
-  const [photoError, setPhotoError] = useState<string | null>(null);
+  // Cover photo accessibility state
+  const [, setPhotoAccessible] = useState<boolean | null>(true);
 
-  // Menu PDF validation state
-  const [rawPdfUrl, setRawPdfUrl] = useState('');
-  const [isPdfValidating, setIsPdfValidating] = useState(false);
-  const [pdfAccessible, setPdfAccessible] = useState<boolean | null>(null);
-  const [pdfError, setPdfError] = useState<string | null>(null);
-  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  // Menu PDF accessibility state
+  const [, setPdfAccessible] = useState<boolean | null>(null);
 
   // Structured Menu State
   const [menuChoice, setMenuChoice] = useState<'none' | 'manual' | 'paste'>('none');
@@ -123,8 +123,23 @@ export const NormalAdminWizardPage: React.FC = () => {
   // Load existing business if editing
   useEffect(() => {
     if (editBusinessId) {
-      zipbiApi.getBusinessById(editBusinessId).then((biz) => {
+      zipbiApi.getBusinessById(editBusinessId).then(async (biz) => {
         if (biz) {
+          let coverPreview = biz.cover_photo_url || '';
+          let menuPreview = biz.menu_pdf_drive_link || '';
+
+          if (biz.cover_image_storage_path) {
+            try {
+              coverPreview = await mediaStorage.getSignedUrl('business-submissions', biz.cover_image_storage_path, 7200);
+            } catch (_) {}
+          }
+
+          if (biz.menu_pdf_storage_path) {
+            try {
+              menuPreview = await mediaStorage.getSignedUrl('menu-submissions', biz.menu_pdf_storage_path, 7200);
+            } catch (_) {}
+          }
+
           setFormData({
             name: biz.name,
             category: biz.category,
@@ -137,17 +152,18 @@ export const NormalAdminWizardPage: React.FC = () => {
             google_maps_url: biz.google_maps_url || '',
             latitude: biz.latitude || 11.0168,
             longitude: biz.longitude || 76.9558,
-            cover_photo_url: biz.cover_photo_url,
+            cover_photo_url: biz.cover_photo_url || coverPreview,
             cover_photo_drive_id: biz.cover_photo_drive_id || '',
-            menu_pdf_drive_link: biz.menu_pdf_drive_link || '',
+            cover_image_storage_path: biz.cover_image_storage_path || '',
+            cover_photo_preview_url: coverPreview,
+            menu_pdf_drive_link: biz.menu_pdf_drive_link || menuPreview,
             menu_pdf_drive_id: biz.menu_pdf_drive_id || '',
+            menu_pdf_storage_path: biz.menu_pdf_storage_path || '',
+            menu_pdf_preview_url: menuPreview,
           });
           setPhotoAccessible(true);
-          if (biz.menu_pdf_drive_link) {
-            setRawPdfUrl(biz.menu_pdf_drive_link);
+          if (biz.menu_pdf_drive_link || biz.menu_pdf_storage_path) {
             setPdfAccessible(true);
-            const parsed = parseGoogleDrivePdfUrl(biz.menu_pdf_drive_link);
-            if (parsed.previewUrl) setPdfPreviewUrl(parsed.previewUrl);
           }
           if (biz.google_maps_url) {
             setMapsExtracted(true);
@@ -202,98 +218,8 @@ export const NormalAdminWizardPage: React.FC = () => {
     }
   };
 
-  // Google Drive photo validator
-  const handleValidatePhoto = async (url: string) => {
-    setRawDriveUrl(url);
-    if (!url.trim()) {
-      setPhotoError(null);
-      setPhotoAccessible(null);
-      return;
-    }
-
-    try {
-      setIsPhotoValidating(true);
-      setPhotoError(null);
-      const parsed = parseGoogleDriveUrl(url);
-      if (!parsed.isValid || !parsed.directUrl) {
-        setPhotoError(parsed.error || 'Invalid Google Drive link');
-        setPhotoAccessible(false);
-        return;
-      }
-
-      const isValid = await validateImageUrl(parsed.directUrl);
-      if (isValid) {
-        setFormData(prev => ({
-          ...prev,
-          cover_photo_url: parsed.directUrl!,
-          cover_photo_drive_id: parsed.fileId || '',
-        }));
-        setPhotoAccessible(true);
-      } else {
-        setPhotoError('Google Drive file is private or inaccessible. Enable "Anyone with the link can view".');
-        setPhotoAccessible(false);
-      }
-    } catch (e: any) {
-      setPhotoError(e.message || 'Error checking photo');
-      setPhotoAccessible(false);
-    } finally {
-      setIsPhotoValidating(false);
-    }
-  };
-
-  // Google Drive PDF Menu Card Validator
-  const handleValidatePdf = async (url: string) => {
-    setRawPdfUrl(url);
-    if (!url.trim()) {
-      setPdfError(null);
-      setPdfAccessible(null);
-      setPdfPreviewUrl(null);
-      setFormData(prev => ({ ...prev, menu_pdf_drive_link: '', menu_pdf_drive_id: '' }));
-      return;
-    }
-
-    try {
-      setIsPdfValidating(true);
-      setPdfError(null);
-
-      const parsed = parseGoogleDrivePdfUrl(url);
-      if (!parsed.isValid || !parsed.fileId) {
-        setPdfError(parsed.error || 'Invalid Google Drive link. Please enter a valid shareable link.');
-        setPdfAccessible(false);
-        return;
-      }
-
-      const accessCheck = await validatePdfAccessibility(parsed.fileId);
-      if (accessCheck.isAccessible) {
-        setFormData(prev => ({
-          ...prev,
-          menu_pdf_drive_link: parsed.shareUrl || url.trim(),
-          menu_pdf_drive_id: parsed.fileId || '',
-        }));
-        setPdfPreviewUrl(parsed.previewUrl || `https://drive.google.com/file/d/${parsed.fileId}/preview`);
-        setPdfAccessible(true);
-      } else {
-        setPdfError(accessCheck.error || 'Google Drive file is private or inaccessible. Change General Access to "Anyone with the link – Viewer".');
-        setPdfAccessible(false);
-      }
-    } catch (e: any) {
-      setPdfError(e.message || 'Error checking PDF access');
-      setPdfAccessible(false);
-    } finally {
-      setIsPdfValidating(false);
-    }
-  };
-
-  const handleRemovePdf = () => {
-    setRawPdfUrl('');
-    setPdfAccessible(null);
-    setPdfError(null);
-    setPdfPreviewUrl(null);
-    setFormData(prev => ({ ...prev, menu_pdf_drive_link: '', menu_pdf_drive_id: '' }));
-  };
-
   // Autosave Draft
-  const saveDraftToDatabase = async (showNotification = false) => {
+  const saveDraftToDatabase = async (_showNotification = false) => {
     if (!formData.name.trim()) return;
 
     try {
@@ -342,8 +268,8 @@ export const NormalAdminWizardPage: React.FC = () => {
         newErrors.locality = 'Locality is required';
       }
     } else if (currentStep === 3) {
-      if (!formData.cover_photo_url) {
-        newErrors.photo = 'At least one verified cover photo is required';
+      if (!formData.cover_image_storage_path && !formData.cover_photo_url) {
+        newErrors.photo = 'A business cover photo is required. Please upload a clear photo.';
       }
     }
 
@@ -513,7 +439,7 @@ export const NormalAdminWizardPage: React.FC = () => {
             onClick={() => {
               // Reset wizard
               setStep(1);
-              setBusinessId(null);
+              setBusinessId(crypto.randomUUID());
               setFormData({
                 name: '',
                 category: 'Cafe',
@@ -526,14 +452,16 @@ export const NormalAdminWizardPage: React.FC = () => {
                 google_maps_url: '',
                 latitude: 11.0168,
                 longitude: 76.9558,
-                cover_photo_url: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=800',
+                cover_photo_url: '',
                 cover_photo_drive_id: '',
+                cover_image_storage_path: '',
+                cover_photo_preview_url: '',
                 menu_pdf_drive_link: '',
                 menu_pdf_drive_id: '',
+                menu_pdf_storage_path: '',
+                menu_pdf_preview_url: '',
               });
               setCategories([]);
-              setRawPdfUrl('');
-              setPdfAccessible(null);
               setIsSubmittedSuccess(false);
             }}
             variant="secondary"
@@ -920,67 +848,44 @@ export const NormalAdminWizardPage: React.FC = () => {
               Business Cover Photo
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Provide a Google Drive shareable link for the café's cover photo.
+              Upload a clear photo of the café or restaurant. This image will appear in the ZipBi business directory.
             </p>
           </div>
 
-          <div className="space-y-3 pt-1">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Google Drive Photo Share Link <span className="text-rose-500">*</span>
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="url"
-                  value={rawDriveUrl}
-                  onChange={(e) => setRawDriveUrl(e.target.value)}
-                  placeholder="Paste Google Drive image link..."
-                  className="flex-1 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-teal-500 shadow-2xs"
-                />
-                <Button
-                  onClick={() => handleValidatePhoto(rawDriveUrl)}
-                  isLoading={isPhotoValidating}
-                  variant="primary"
-                  size="md"
-                  className="bg-teal-600 hover:bg-teal-700 text-white rounded-xl shrink-0"
-                >
-                  Verify
-                </Button>
-              </div>
-
-              {photoError && (
-                <p className="text-[11px] text-rose-500 mt-1 flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5" /> {photoError}
-                </p>
-              )}
-              {photoAccessible && (
-                <p className="text-[11px] text-teal-600 mt-1 flex items-center gap-1">
-                  <CheckCircle className="w-3.5 h-3.5" /> Photo verified and accessible
-                </p>
-              )}
-            </div>
-
-            {/* Photo Preview */}
-            <div className="pt-2">
-              <span className="block text-xs font-bold text-slate-700 mb-1.5">
-                Image Preview
-              </span>
-              <div className="w-full h-48 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden relative shadow-2xs">
-                {formData.cover_photo_url ? (
-                  <img
-                    src={formData.cover_photo_url}
-                    alt="Cover preview"
-                    className="w-full h-full object-cover"
-                    onError={() => setPhotoAccessible(false)}
-                  />
-                ) : (
-                  <div className="flex flex-col items-center justify-center h-full text-slate-400 space-y-2">
-                    <ImageIcon className="w-8 h-8 stroke-1" />
-                    <span className="text-xs">No verified photo yet</span>
-                  </div>
-                )}
-              </div>
-            </div>
+          <div className="pt-1">
+            <CoverPhotoUpload
+              storagePath={formData.cover_image_storage_path}
+              previewUrl={formData.cover_photo_preview_url || formData.cover_photo_url}
+              legacyUrl={formData.cover_photo_drive_id ? formData.cover_photo_url : null}
+              adminId={user?.id || 'admin'}
+              businessId={businessId}
+              error={errors.photo}
+              onUploadSuccess={({ storagePath, previewUrl }) => {
+                setFormData(prev => ({
+                  ...prev,
+                  cover_image_storage_path: storagePath,
+                  cover_photo_preview_url: previewUrl,
+                  cover_photo_url: previewUrl,
+                }));
+                setPhotoAccessible(true);
+                if (errors.photo) {
+                  setErrors(prev => {
+                    const copy = { ...prev };
+                    delete copy.photo;
+                    return copy;
+                  });
+                }
+              }}
+              onRemove={() => {
+                setFormData(prev => ({
+                  ...prev,
+                  cover_image_storage_path: '',
+                  cover_photo_preview_url: '',
+                  cover_photo_url: '',
+                }));
+                setPhotoAccessible(false);
+              }}
+            />
           </div>
 
           <div className="flex items-center gap-3 pt-3">
@@ -1020,103 +925,45 @@ export const NormalAdminWizardPage: React.FC = () => {
 
           {/* SECTION A: ATTACH MENU CARD (PDF) */}
           <div className="p-4 rounded-2xl border-2 border-slate-200/90 bg-slate-50/50 space-y-3.5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-200">
-                  <FileText className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-xs sm:text-sm font-bold text-slate-900">
-                    Attach Menu Card (PDF)
-                  </h3>
-                  <p className="text-[11px] text-slate-400">
-                    Have the café's menu card in PDF format? Add its Google Drive link.
-                  </p>
-                </div>
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-200">
+                <FileText className="w-5 h-5" />
               </div>
-
-              {formData.menu_pdf_drive_link && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 border border-teal-200 shrink-0">
-                  <Check className="w-3 h-3" /> PDF Attached
-                </span>
-              )}
-            </div>
-
-            {formData.menu_pdf_drive_link ? (
-              /* Already Attached View */
-              <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-800 truncate max-w-xs">
-                    📄 Google Drive PDF Menu Card
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={pdfPreviewUrl || formData.menu_pdf_drive_link}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs text-teal-600 hover:text-teal-700 font-bold"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" /> Preview PDF
-                    </a>
-                    <button
-                      type="button"
-                      onClick={handleRemovePdf}
-                      className="text-xs text-rose-500 hover:text-rose-700 font-semibold ml-2"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-                <p className="text-[11px] text-slate-400 truncate">
-                  Link: {formData.menu_pdf_drive_link}
+              <div>
+                <h3 className="text-xs sm:text-sm font-bold text-slate-900">
+                  Menu Card (PDF)
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Upload the café's menu card in PDF format.
                 </p>
               </div>
-            ) : (
-              /* Input to Attach PDF */
-              <div className="space-y-2.5">
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={rawPdfUrl}
-                    onChange={(e) => setRawPdfUrl(e.target.value)}
-                    placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
-                    className="flex-1 text-xs bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-teal-500"
-                  />
-                  <Button
-                    type="button"
-                    onClick={() => handleValidatePdf(rawPdfUrl)}
-                    isLoading={isPdfValidating}
-                    variant="primary"
-                    size="md"
-                    className="bg-[#0D9488] hover:bg-[#0f766e] text-white rounded-xl shrink-0"
-                  >
-                    Verify & Attach
-                  </Button>
-                </div>
+            </div>
 
-                {pdfError && (
-                  <p className="text-[11px] text-rose-500 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {pdfError}
-                  </p>
-                )}
-                {pdfAccessible && (
-                  <p className="text-[11px] text-teal-600 flex items-center gap-1">
-                    <CheckCircle className="w-3.5 h-3.5 shrink-0" /> PDF is verified and publicly accessible.
-                  </p>
-                )}
-
-                {/* Instructions Box */}
-                <div className="p-3 bg-white rounded-xl border border-slate-200/80 text-[11px] text-slate-500 space-y-1">
-                  <p className="font-bold text-slate-700">How to attach a Google Drive PDF:</p>
-                  <ol className="list-decimal list-inside space-y-0.5 text-slate-500">
-                    <li>Open Google Drive and select the café's PDF menu card.</li>
-                    <li>Right-click and tap <strong>Share</strong>.</li>
-                    <li>Under General Access, choose <strong>"Anyone with the link – Viewer"</strong>.</li>
-                    <li>Click <strong>Copy link</strong> and paste it above.</li>
-                  </ol>
-                </div>
-              </div>
-            )}
+            <PdfMenuUpload
+              storagePath={formData.menu_pdf_storage_path}
+              previewUrl={formData.menu_pdf_preview_url || formData.menu_pdf_drive_link}
+              legacyUrl={formData.menu_pdf_drive_id ? formData.menu_pdf_drive_link : null}
+              adminId={user?.id || 'admin'}
+              businessId={businessId}
+              onUploadSuccess={({ storagePath, previewUrl }) => {
+                setFormData(prev => ({
+                  ...prev,
+                  menu_pdf_storage_path: storagePath,
+                  menu_pdf_preview_url: previewUrl,
+                  menu_pdf_drive_link: previewUrl,
+                }));
+                setPdfAccessible(true);
+              }}
+              onRemove={() => {
+                setFormData(prev => ({
+                  ...prev,
+                  menu_pdf_storage_path: '',
+                  menu_pdf_preview_url: '',
+                  menu_pdf_drive_link: '',
+                }));
+                setPdfAccessible(false);
+              }}
+            />
           </div>
 
           {/* SECTION B: STRUCTURED TEXT MENU */}
@@ -1338,7 +1185,7 @@ export const NormalAdminWizardPage: React.FC = () => {
           {/* Business Preview Card */}
           <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 flex items-center gap-3">
             <img
-              src={formData.cover_photo_url}
+              src={formData.cover_photo_preview_url || formData.cover_photo_url}
               alt={formData.name}
               className="w-16 h-16 rounded-xl object-cover shrink-0 border border-slate-200"
             />
@@ -1403,7 +1250,7 @@ export const NormalAdminWizardPage: React.FC = () => {
                   <span className="text-slate-800">Cover Photo</span>
                 </div>
                 <p className="text-[11px] text-slate-400 pl-6">
-                  Verified and accessible
+                  {formData.cover_image_storage_path ? 'Uploaded to Supabase private storage' : 'Cover photo verified'}
                 </p>
               </div>
               <button

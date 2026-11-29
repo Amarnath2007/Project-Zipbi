@@ -32,6 +32,8 @@ export const ListingDetailsPage: React.FC = () => {
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [feedbacks, setFeedbacks] = useState<BusinessFeedback[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState<string>('');
+  const [menuPdfPreviewUrl, setMenuPdfPreviewUrl] = useState<string>('');
 
   // Reverification Confirmation Modal State
   const [isConfirmReverificationOpen, setIsConfirmReverificationOpen] = useState(false);
@@ -54,6 +56,30 @@ export const ListingDetailsPage: React.FC = () => {
       setBusiness(biz);
       setCategories(cats);
       setFeedbacks(fbs);
+
+      if (biz.cover_image_storage_path && biz.status !== 'published') {
+        try {
+          const { mediaStorage } = await import('@/lib/services/mediaStorage');
+          const signed = await mediaStorage.getSignedUrl('business-submissions', biz.cover_image_storage_path, 7200);
+          setCoverPreviewUrl(signed);
+        } catch (_) {
+          setCoverPreviewUrl(biz.cover_photo_url);
+        }
+      } else {
+        setCoverPreviewUrl(biz.cover_photo_url);
+      }
+
+      if (biz.menu_pdf_storage_path && biz.status !== 'published') {
+        try {
+          const { mediaStorage } = await import('@/lib/services/mediaStorage');
+          const signed = await mediaStorage.getSignedUrl('menu-submissions', biz.menu_pdf_storage_path, 7200);
+          setMenuPdfPreviewUrl(signed);
+        } catch (_) {
+          setMenuPdfPreviewUrl(biz.menu_pdf_drive_link || '');
+        }
+      } else {
+        setMenuPdfPreviewUrl(biz.menu_pdf_drive_link || '');
+      }
     } catch (e) {
       console.error(e);
     } finally {
@@ -108,7 +134,7 @@ export const ListingDetailsPage: React.FC = () => {
       {/* Hero Cover Photo */}
       <div className="relative rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs h-48 sm:h-64 bg-slate-100">
         <img
-          src={business.cover_photo_url || 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=800'}
+          src={coverPreviewUrl || business.cover_photo_url || 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=800'}
           alt={business.name}
           className="w-full h-full object-cover"
           onError={(e) => {
@@ -365,14 +391,14 @@ export const ListingDetailsPage: React.FC = () => {
         </div>
       </Card>
 
-      {/* Google Drive PDF Menu Card (if attached) */}
-      {business.menu_pdf_drive_link && (
+      {/* PDF Menu Card (if attached) */}
+      {(menuPdfPreviewUrl || business.menu_pdf_drive_link || business.menu_pdf_storage_path) && (
         <Card className="p-4 sm:p-5 space-y-3 bg-teal-50/20 border-teal-100">
           <div className="flex items-center justify-between pb-2 border-b border-teal-100">
             <div className="flex items-center gap-2">
               <FileText className="w-4 h-4 text-teal-600" />
               <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                Google Drive Menu Card
+                Official Menu Card (PDF)
               </h3>
             </div>
             <span className="text-[11px] font-semibold text-teal-700 bg-teal-100/60 px-2 py-0.5 rounded-full">
@@ -388,13 +414,13 @@ export const ListingDetailsPage: React.FC = () => {
               <div className="text-xs">
                 <span className="font-bold text-slate-800 block">Menu Card PDF Attached</span>
                 <span className="text-[11px] text-slate-400 truncate max-w-xs block">
-                  Accessible to customers via Google Drive
+                  {business.menu_pdf_storage_path ? 'Stored securely in ZipBi Storage' : 'Google Drive PDF document'}
                 </span>
               </div>
             </div>
 
             <a
-              href={business.menu_pdf_drive_link}
+              href={menuPdfPreviewUrl || business.menu_pdf_drive_link || '#'}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-teal-600 text-white hover:bg-teal-700 transition-colors shadow-2xs"

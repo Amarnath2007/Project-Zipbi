@@ -39,6 +39,12 @@ export const ReviewDetailPage: React.FC = () => {
   const [feedbacks, setFeedbacks] = useState<BusinessFeedback[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
+  // Media Inspection State
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState<string>('');
+  const [menuPdfPreviewUrl, setMenuPdfPreviewUrl] = useState<string>('');
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [isPublishingMedia, setIsPublishingMedia] = useState(false);
+
   // Action Modals State
   const [isRequestChangesOpen, setIsRequestChangesOpen] = useState(false);
   const [reviewNotes, setReviewNotes] = useState('');
@@ -75,6 +81,31 @@ export const ReviewDetailPage: React.FC = () => {
       setBusiness(biz);
       setCategories(cats);
       setFeedbacks(fbs);
+
+      // Resolve signed preview URLs for private media if stored in Supabase Storage
+      if (biz.cover_image_storage_path) {
+        try {
+          const { mediaStorage } = await import('@/lib/services/mediaStorage');
+          const signed = await mediaStorage.getSignedUrl('business-submissions', biz.cover_image_storage_path, 7200);
+          setCoverPreviewUrl(signed);
+        } catch (_) {
+          setCoverPreviewUrl(biz.cover_photo_url);
+        }
+      } else {
+        setCoverPreviewUrl(biz.cover_photo_url);
+      }
+
+      if (biz.menu_pdf_storage_path) {
+        try {
+          const { mediaStorage } = await import('@/lib/services/mediaStorage');
+          const signed = await mediaStorage.getSignedUrl('menu-submissions', biz.menu_pdf_storage_path, 7200);
+          setMenuPdfPreviewUrl(signed);
+        } catch (_) {
+          setMenuPdfPreviewUrl(biz.menu_pdf_drive_link || '');
+        }
+      } else {
+        setMenuPdfPreviewUrl(biz.menu_pdf_drive_link || '');
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -155,6 +186,9 @@ export const ReviewDetailPage: React.FC = () => {
     if (!business) return;
     try {
       setIsSubmittingAction(true);
+      setIsPublishingMedia(true);
+      setPublishError(null);
+
       await zipbiApi.approveAndPublishBusiness(business.id);
 
       // Celebrate with confetti!
@@ -169,10 +203,12 @@ export const ReviewDetailPage: React.FC = () => {
 
       setIsApproveOpen(false);
       navigate(`/super-admin/businesses/${business.id}`);
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      console.error('[handleApprove] Error:', err);
+      setPublishError(err.message || 'Failed to approve and publish business.');
     } finally {
       setIsSubmittingAction(false);
+      setIsPublishingMedia(false);
     }
   };
 
@@ -401,14 +437,14 @@ export const ReviewDetailPage: React.FC = () => {
             </div>
           </Card>
 
-          {/* Google Drive PDF Menu Card (if attached) */}
-          {business.menu_pdf_drive_link && (
+          {/* PDF Menu Card Review (if attached) */}
+          {(menuPdfPreviewUrl || business.menu_pdf_drive_link || business.menu_pdf_storage_path) && (
             <Card className="p-6 space-y-4 border-teal-100 bg-teal-50/20">
               <div className="flex items-center justify-between pb-3 border-b border-teal-100">
                 <div className="flex items-center gap-2">
                   <FileText className="w-4 h-4 text-teal-600" />
                   <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-                    Google Drive Menu Card PDF
+                    {business.menu_pdf_storage_path ? 'Supabase PDF Menu Card' : 'Menu Card PDF'}
                   </h3>
                 </div>
                 <Badge variant="published" size="sm" />
@@ -420,22 +456,35 @@ export const ReviewDetailPage: React.FC = () => {
                     <FileText className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="text-xs font-bold text-slate-800 block">Verified PDF Menu Card</span>
+                    <span className="text-xs font-bold text-slate-800 block">Uploaded PDF Menu Card</span>
                     <span className="text-[11px] text-slate-500 font-mono truncate max-w-xs block">
-                      Drive ID: {business.menu_pdf_drive_id || 'Embedded Document'}
+                      {business.menu_pdf_storage_path 
+                        ? `Path: ${business.menu_pdf_storage_path}` 
+                        : (business.menu_pdf_drive_id ? `Drive ID: ${business.menu_pdf_drive_id}` : 'External PDF Document')}
                     </span>
                   </div>
                 </div>
 
-                <a
-                  href={business.menu_pdf_drive_link}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-teal-600 text-white hover:bg-teal-700 transition-colors shadow-xs"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Open & Preview Menu PDF</span>
-                </a>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={menuPdfPreviewUrl || business.menu_pdf_drive_link || '#'}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-teal-600 text-white hover:bg-teal-700 transition-colors shadow-xs"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open & Preview PDF</span>
+                  </a>
+                  <a
+                    href={menuPdfPreviewUrl || business.menu_pdf_drive_link || '#'}
+                    download={`${business.name.replace(/\s+/g, '_')}_menu.pdf`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
+                  >
+                    <span>Download</span>
+                  </a>
+                </div>
               </div>
             </Card>
           )}
@@ -590,28 +639,58 @@ export const ReviewDetailPage: React.FC = () => {
         {/* RIGHT COLUMN: Cover Photo & Map Preview (5 cols) */}
         <div className="lg:col-span-5 space-y-6">
           {/* Cover Photo Review */}
-          <Card className="p-5 space-y-3">
-            <span className="text-xs font-bold text-slate-800 uppercase tracking-wide block">
-              Cover Photo Review
-            </span>
+          <Card className="p-5 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-800 uppercase tracking-wide block">
+                Cover Photo Review
+              </span>
+              <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
+                {business.cover_image_storage_path ? 'Supabase Storage' : 'External Asset'}
+              </span>
+            </div>
 
-            <div className="rounded-xl overflow-hidden border border-slate-200/90 shadow-xs relative bg-slate-100">
+            <div className="rounded-xl overflow-hidden border border-slate-200/90 shadow-xs relative bg-slate-100 aspect-video">
               <img
-                src={business.cover_photo_url}
+                src={coverPreviewUrl || business.cover_photo_url}
                 alt={business.name}
-                className="w-full h-52 object-cover"
+                className="w-full h-full object-cover"
                 onError={(e) => {
                   (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=800';
                 }}
               />
-              <div className="absolute top-2.5 left-2.5 bg-white/90 backdrop-blur-xs text-emerald-800 text-[11px] font-semibold px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
-                <CheckCircle className="w-3 h-3 text-emerald-600" />
-                <span>Verified Public Asset</span>
+              <div className="absolute top-2.5 left-2.5 bg-white/95 backdrop-blur-xs text-emerald-800 text-[11px] font-semibold px-2.5 py-1 rounded-full border border-emerald-200 flex items-center gap-1 shadow-2xs">
+                <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Original Submission Verified</span>
               </div>
             </div>
 
-            <div className="text-[11px] text-slate-500 truncate">
-              Source: <a href={business.cover_photo_url} target="_blank" rel="noreferrer" className="text-teal-600 hover:underline">{business.cover_photo_url}</a>
+            <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+              <button
+                type="button"
+                onClick={() => window.open(coverPreviewUrl || business.cover_photo_url, '_blank')}
+                className="inline-flex items-center gap-1 text-teal-600 hover:text-teal-700 font-bold hover:underline"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>View Full Size</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setReviewNotes('Please upload a replacement cover photo with a clearer view of the storefront or dining area.');
+                  setIsRequestChangesOpen(true);
+                }}
+                className="inline-flex items-center gap-1 text-rose-600 hover:text-rose-700 font-bold hover:underline"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Request Image Replacement</span>
+              </button>
+            </div>
+
+            <div className="text-[11px] text-slate-400 font-mono truncate border-t border-slate-100 pt-2">
+              {business.cover_image_storage_path 
+                ? `Path: ${business.cover_image_storage_path}` 
+                : `URL: ${business.cover_photo_url}`}
             </div>
           </Card>
 
@@ -810,12 +889,19 @@ export const ReviewDetailPage: React.FC = () => {
       {/* Action Modal 2: Approve & Publish Confirmation */}
       <ConfirmDialog
         isOpen={isApproveOpen}
-        onClose={() => setIsApproveOpen(false)}
+        onClose={() => {
+          setIsApproveOpen(false);
+          setPublishError(null);
+        }}
         onConfirm={handleApprove}
         title="Approve & Publish Listing"
-        description={`Are you sure you want to approve "${business.name}"? This will set status to Published, attribute approval to your account, and make the listing live in the public directory.`}
-        confirmText="Approve & Publish Now"
-        variant="success"
+        description={
+          publishError
+            ? `Publication Error: ${publishError}. Please retry or check media file.`
+            : `Are you sure you want to approve "${business.name}"? This will generate optimized WebP image variants (320px, 640px, 1200px), publish public media, make the listing live in the public directory, and initiate Google Drive archival.`
+        }
+        confirmText={isPublishingMedia ? 'Optimizing Media & Publishing...' : 'Approve & Publish Now'}
+        variant={publishError ? 'danger' : 'success'}
         isLoading={isSubmittingAction}
       />
 

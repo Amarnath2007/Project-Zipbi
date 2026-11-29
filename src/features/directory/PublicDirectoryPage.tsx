@@ -6,6 +6,7 @@ import { Business } from '@/types';
 import { Card } from '@/components/shared/Card';
 import { Badge } from '@/components/shared/Badge';
 import { formatPriceLevel, getDisplayTimings } from '@/lib/utils/formatters';
+import { getBusinessCoverUrl, getBusinessCoverSrcSet, getBusinessMenuPdfUrl } from '@/lib/utils/mediaUrl';
 
 export const PublicDirectoryPage: React.FC = () => {
   const [businesses, setBusinesses] = useState<Business[]>([]);
@@ -134,8 +135,12 @@ export const PublicDirectoryPage: React.FC = () => {
                 <Card key={biz.id} hoverable className="p-0 overflow-hidden flex flex-col justify-between">
                   <div>
                     <img
-                      src={biz.cover_photo_url}
+                      src={getBusinessCoverUrl(biz, 'card')}
+                      srcSet={getBusinessCoverSrcSet(biz)}
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                       alt={biz.name}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-44 object-cover"
                       onError={(e) => {
                         (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=500';
@@ -181,10 +186,10 @@ export const PublicDirectoryPage: React.FC = () => {
                         </p>
                       )}
 
-                      {biz.menu_pdf_drive_link && (
+                      {getBusinessMenuPdfUrl(biz) && (
                         <div className="pt-2">
                           <a
-                            href={biz.menu_pdf_drive_link}
+                            href={getBusinessMenuPdfUrl(biz)!}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-800 bg-teal-50 hover:bg-teal-100/70 border border-teal-200 px-2.5 py-1.5 rounded-lg transition-colors w-full justify-center"
