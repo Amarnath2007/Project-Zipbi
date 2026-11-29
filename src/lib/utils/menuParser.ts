@@ -70,13 +70,18 @@ export function parseMenuText(rawText: string): ParseResult {
     }
 
     // Try to parse item line:
+    // Regex extracts price from the LAST valid " - PRICE" or " : PRICE" separator.
+    // Preserves hyphens inside item names (e.g. Non-Veg, Peri-Peri, 7-Up) and supports brackets/special chars.
     // Formats supported:
+    // "Creamy White Sauce Pasta (Non-Veg) - 169"
+    // "Peri-Peri Chicken - 159"
+    // "Chicken Schezwan Momos - 129"
     // "Americano - 120"
     // "Cappuccino - 150 (Veg)"
     // "Cold Coffee - ₹180 | Description here"
-    // "Chicken Burger - 220 (Non-Veg)"
     // "Egg Roll: 90 [Egg]"
-    const itemRegex = /^([^:-]+?)\s*[-:]\s*(?:₹|Rs\.?)?\s*(\d+(?:\.\d{1,2})?)(?:\s*(?:\((.*?)\)|\[(.*?)\]|\|\s*(.*?)))?$/i;
+    // "Espresso - 100/-"
+    const itemRegex = /^(.*)\s*[-:]\s*(?:₹|Rs\.?|INR\s*)?\s*(\d+(?:\.\d{1,2})?)\s*(?:\/-\s*)?(?:\s*(?:\((.*?)\)|\[(.*?)\]|\|\s*(.*?)))?\s*$/i;
     const match = rawLine.match(itemRegex);
 
     if (!match) {
@@ -95,29 +100,60 @@ export function parseMenuText(rawText: string): ParseResult {
     }
 
     const itemName = match[1].trim();
-    const price = parseFloat(match[2]);
-    const extraTag = (match[3] || match[4] || match[5] || '').trim().toLowerCase();
+    const rawPrice = match[2];
+    const price = parseFloat(rawPrice);
+    const extraTag = (match[3] || match[4] || match[5] || '').trim();
+
+    if (!itemName) {
+      errors.push(`Line ${lineIndex + 1}: Item name cannot be empty.`);
+      currentCategory.items.push({
+        id: `item-${Date.now()}-${lineIndex}`,
+        name: rawLine,
+        price: 0,
+        food_type: 'veg',
+        is_available: true,
+        hasError: true,
+        errorMessage: 'Item name cannot be empty.',
+      });
+      continue;
+    }
+
+    if (isNaN(price) || price <= 0) {
+      errors.push(`Line ${lineIndex + 1}: Invalid price for "${itemName}". Price must be greater than ₹0.`);
+      currentCategory.items.push({
+        id: `item-${Date.now()}-${lineIndex}`,
+        name: itemName,
+        price: isNaN(price) ? 0 : price,
+        food_type: 'veg',
+        is_available: true,
+        hasError: true,
+        errorMessage: 'Price must be greater than ₹0.',
+      });
+      continue;
+    }
 
     // Determine food type from tag or item name
     let foodType: FoodType = 'veg';
-    if (extraTag.includes('non-veg') || extraTag.includes('nonveg') || extraTag.includes('chicken') || extraTag.includes('mutton') || extraTag.includes('fish')) {
+    const combinedText = `${itemName} ${extraTag}`.toLowerCase();
+    if (
+      combinedText.includes('non-veg') ||
+      combinedText.includes('nonveg') ||
+      combinedText.includes('chicken') ||
+      combinedText.includes('mutton') ||
+      combinedText.includes('fish') ||
+      combinedText.includes('prawn') ||
+      combinedText.includes('beef') ||
+      combinedText.includes('pork') ||
+      combinedText.includes('lamb') ||
+      combinedText.includes('meat')
+    ) {
       foodType = 'non-veg';
-    } else if (extraTag.includes('egg')) {
+    } else if ((combinedText.includes('egg') && !combinedText.includes('eggless')) || combinedText.includes('omelette')) {
       foodType = 'egg';
-    } else if (extraTag.includes('vegan')) {
+    } else if (combinedText.includes('vegan')) {
       foodType = 'vegan';
-    } else if (extraTag.includes('veg')) {
-      foodType = 'veg';
     } else {
-      // Auto-detect from item name
-      const lowerName = itemName.toLowerCase();
-      if (lowerName.includes('chicken') || lowerName.includes('mutton') || lowerName.includes('fish') || lowerName.includes('prawn') || lowerName.includes('beef')) {
-        foodType = 'non-veg';
-      } else if (lowerName.includes('egg') || lowerName.includes('omelette')) {
-        foodType = 'egg';
-      } else if (lowerName.includes('vegan')) {
-        foodType = 'vegan';
-      }
+      foodType = 'veg';
     }
 
     // Track duplicates
@@ -136,8 +172,7 @@ export function parseMenuText(rawText: string): ParseResult {
       food_type: foodType,
       description: match[5] ? match[5].trim() : undefined,
       is_available: true,
-      hasError: isNaN(price) || price < 0,
-      errorMessage: isNaN(price) ? 'Invalid price' : undefined,
+      hasError: false,
     });
   }
 

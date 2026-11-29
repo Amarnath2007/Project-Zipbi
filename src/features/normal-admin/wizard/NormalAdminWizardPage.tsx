@@ -304,17 +304,26 @@ export const NormalAdminWizardPage: React.FC = () => {
     setIsAddItemOpen(false);
   };
 
+  const [parseResultErrors, setParseResultErrors] = useState<string[]>([]);
+
   const handleParseMenu = () => {
     if (!pasteMenuText.trim()) return;
     const res = parseMenuText(pasteMenuText);
     setParsedPreview(res.categories);
+    setParseResultErrors(res.errors);
   };
 
+  const parsedPreviewErrorsCount = parsedPreview?.reduce(
+    (acc, c) => acc + c.items.filter(i => i.hasError || i.price <= 0 || !i.name.trim()).length,
+    0
+  ) || 0;
+
   const handleApplyParsedMenu = () => {
-    if (!parsedPreview) return;
+    if (!parsedPreview || parsedPreviewErrorsCount > 0) return;
     setCategories(parsedPreview);
     setMenuChoice('manual');
     setParsedPreview(null);
+    setParseResultErrors([]);
   };
 
   // Submit Business for Review
@@ -1045,14 +1054,38 @@ export const NormalAdminWizardPage: React.FC = () => {
                     <p className="font-bold text-indigo-900">
                       Parsed {parsedPreview.length} Categories ({parsedPreview.reduce((acc, c) => acc + c.items.length, 0)} Items)
                     </p>
+
+                    {parsedPreviewErrorsCount > 0 && (
+                      <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 text-xs space-y-1">
+                        <p className="font-bold flex items-center gap-1">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{parsedPreviewErrorsCount} item(s) have missing or invalid prices (₹0).</span>
+                        </p>
+                        <p className="text-[11px] text-rose-600">
+                          Please correct them in the text box above (format: &quot;Item Name - Price&quot;) before applying.
+                        </p>
+                        {parseResultErrors.length > 0 && (
+                          <ul className="list-disc pl-4 text-[10px] space-y-0.5 mt-1 text-rose-600">
+                            {parseResultErrors.slice(0, 3).map((e, idx) => (
+                              <li key={idx}>{e}</li>
+                            ))}
+                            {parseResultErrors.length > 3 && (
+                              <li>...and {parseResultErrors.length - 3} more issues</li>
+                            )}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+
                     <Button
                       type="button"
                       onClick={handleApplyParsedMenu}
                       variant="primary"
                       size="sm"
-                      className="bg-teal-600 text-white"
+                      disabled={parsedPreviewErrorsCount > 0}
+                      className={parsedPreviewErrorsCount > 0 ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-teal-600 text-white'}
                     >
-                      Apply Parsed Menu
+                      {parsedPreviewErrorsCount > 0 ? `Fix ${parsedPreviewErrorsCount} Item(s) to Apply` : 'Apply Parsed Menu'}
                     </Button>
                   </div>
                 )}

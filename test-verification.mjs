@@ -66,25 +66,47 @@ function parseMenuText(rawText) {
       categories.push(currentCategory);
     }
 
-    const itemRegex = /^([^:-]+?)\s*[-:]\s*(?:₹|Rs\.?)?\s*(\d+(?:\.\d{1,2})?)(?:\s*(?:\((.*?)\)|\[(.*?)\]|\|\s*(.*?)))?$/i;
+    // Greedy-name last-separator regex preserving hyphens inside names
+    const itemRegex = /^(.*)\s*[-:]\s*(?:₹|Rs\.?|INR\s*)?\s*(\d+(?:\.\d{1,2})?)\s*(?:\/-\s*)?(?:\s*(?:\((.*?)\)|\[(.*?)\]|\|\s*(.*?)))?\s*$/i;
     const match = rawLine.match(itemRegex);
 
     if (!match) {
       errors.push(`Line ${lineIndex + 1}: Could not parse "${rawLine}".`);
+      currentCategory.items.push({ name: rawLine, price: 0, food_type: 'veg', hasError: true });
       continue;
     }
 
     const itemName = match[1].trim();
     const price = parseFloat(match[2]);
-    const extraTag = (match[3] || match[4] || match[5] || '').trim().toLowerCase();
+    const extraTag = (match[3] || match[4] || match[5] || '').trim();
+
+    if (!itemName || isNaN(price) || price <= 0) {
+      errors.push(`Line ${lineIndex + 1}: Invalid price or empty name.`);
+      currentCategory.items.push({ name: itemName || rawLine, price: isNaN(price) ? 0 : price, food_type: 'veg', hasError: true });
+      continue;
+    }
 
     let foodType = 'veg';
-    if (extraTag.includes('non-veg') || extraTag.includes('chicken')) {
+    const combined = `${itemName} ${extraTag}`.toLowerCase();
+    if (
+      combined.includes('non-veg') ||
+      combined.includes('nonveg') ||
+      combined.includes('chicken') ||
+      combined.includes('mutton') ||
+      combined.includes('fish') ||
+      combined.includes('prawn') ||
+      combined.includes('beef') ||
+      combined.includes('pork') ||
+      combined.includes('lamb') ||
+      combined.includes('meat')
+    ) {
       foodType = 'non-veg';
-    } else if (extraTag.includes('egg')) {
+    } else if ((combined.includes('egg') && !combined.includes('eggless')) || combined.includes('omelette')) {
       foodType = 'egg';
-    } else if (extraTag.includes('vegan')) {
+    } else if (combined.includes('vegan')) {
       foodType = 'vegan';
+    } else {
+      foodType = 'veg';
     }
 
     const normalizedName = itemName.toLowerCase();
@@ -93,7 +115,7 @@ function parseMenuText(rawText) {
     }
     itemNamesSeen.set(normalizedName, true);
 
-    currentCategory.items.push({ name: itemName, price, food_type: foodType });
+    currentCategory.items.push({ name: itemName, price, food_type: foodType, hasError: false });
   }
 
   return { categories, errors, duplicates, totalItems: categories.reduce((sum, c) => sum + c.items.length, 0) };
@@ -106,20 +128,52 @@ Cappuccino - 150 (Veg)
 Cold Coffee - 180
 Cold Coffee - 180
 
-CATEGORY: Quick Bites
-Chicken Club Sandwich - 220 (Non-Veg)
-French Fries - 100
-Egg Roll - 90 (Egg)
+CATEGORY: Quick Bites & Specials
+Creamy White Sauce Pasta (Non-Veg) - 169
+Peri-Peri Chicken - 159
+Chicken Schezwan Momos - 129
+Paneer Tikka (Tandoori) - ₹220 [VEG]
+Egg Roll: 90 [Egg]
+Special 7-Up Lemon Soda - 80
+Bad Item - 0
 Invalid formatting line without price`;
 
 const parseRes = parseMenuText(sampleMenuText);
 assert.strictEqual(parseRes.categories.length, 2);
 assert.strictEqual(parseRes.categories[0].name, 'Artisanal Coffee');
-assert.strictEqual(parseRes.categories[1].name, 'Quick Bites');
+assert.strictEqual(parseRes.categories[1].name, 'Quick Bites & Specials');
 assert.strictEqual(parseRes.duplicates.includes('Cold Coffee'), true);
-assert.strictEqual(parseRes.errors.length, 1);
-assert.strictEqual(parseRes.categories[1].items[0].food_type, 'non-veg');
-assert.strictEqual(parseRes.categories[1].items[2].food_type, 'egg');
+// Assert parsed items with hyphens in names
+const cat1 = parseRes.categories[1];
+const pastaItem = cat1.items.find(i => i.name === 'Creamy White Sauce Pasta (Non-Veg)');
+assert.ok(pastaItem, 'Pasta item should exist');
+assert.strictEqual(pastaItem.price, 169);
+assert.strictEqual(pastaItem.food_type, 'non-veg');
+
+const periPeriItem = cat1.items.find(i => i.name === 'Peri-Peri Chicken');
+assert.ok(periPeriItem, 'Peri-Peri Chicken should exist');
+assert.strictEqual(periPeriItem.price, 159);
+assert.strictEqual(periPeriItem.food_type, 'non-veg');
+
+const momoItem = cat1.items.find(i => i.name === 'Chicken Schezwan Momos');
+assert.ok(momoItem, 'Momos item should exist');
+assert.strictEqual(momoItem.price, 129);
+assert.strictEqual(momoItem.food_type, 'non-veg');
+
+const paneerItem = cat1.items.find(i => i.name === 'Paneer Tikka (Tandoori)');
+assert.ok(paneerItem, 'Paneer Tikka should exist');
+assert.strictEqual(paneerItem.price, 220);
+assert.strictEqual(paneerItem.food_type, 'veg');
+
+const sodaItem = cat1.items.find(i => i.name === 'Special 7-Up Lemon Soda');
+assert.ok(sodaItem, '7-Up Soda should exist');
+assert.strictEqual(sodaItem.price, 80);
+
+// Bad item and invalid line should be flagged as errors
+const badItem = cat1.items.find(i => i.name === 'Bad Item');
+assert.ok(badItem, 'Bad Item should be parsed with error');
+assert.strictEqual(badItem.hasError, true);
+assert.strictEqual(parseRes.errors.length, 2);
 console.log('✔ Menu Text Parser verified successfully.');
 
 // 3. Database RLS Visibility Rules Verification

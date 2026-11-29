@@ -38,8 +38,13 @@ export const MenuParserModal: React.FC<MenuParserModalProps> = ({
     setIsParsed(true);
   };
 
+  const errorItemsCount = parseResult?.categories.reduce(
+    (acc, c) => acc + c.items.filter(i => i.hasError || i.price <= 0 || !i.name.trim()).length,
+    0
+  ) || 0;
+
   const handleApplyImport = () => {
-    if (!parseResult) return;
+    if (!parseResult || errorItemsCount > 0) return;
     const finalCats = parseResult.categories.map(c => ({
       name: c.name,
       items: c.items.map(i => ({
@@ -57,7 +62,30 @@ export const MenuParserModal: React.FC<MenuParserModalProps> = ({
   const updateParsedItemPrice = (catIndex: number, itemIndex: number, newPrice: number) => {
     if (!parseResult) return;
     const updated = { ...parseResult };
-    updated.categories[catIndex].items[itemIndex].price = newPrice;
+    const item = updated.categories[catIndex].items[itemIndex];
+    item.price = newPrice;
+    if (newPrice > 0 && item.name.trim().length > 0) {
+      item.hasError = false;
+      item.errorMessage = undefined;
+    } else if (newPrice <= 0) {
+      item.hasError = true;
+      item.errorMessage = 'Price must be greater than ₹0.';
+    }
+    setParseResult(updated);
+  };
+
+  const updateParsedItemName = (catIndex: number, itemIndex: number, newName: string) => {
+    if (!parseResult) return;
+    const updated = { ...parseResult };
+    const item = updated.categories[catIndex].items[itemIndex];
+    item.name = newName;
+    if (newName.trim().length > 0 && item.price > 0) {
+      item.hasError = false;
+      item.errorMessage = undefined;
+    } else if (!newName.trim()) {
+      item.hasError = true;
+      item.errorMessage = 'Item name cannot be empty.';
+    }
     setParseResult(updated);
   };
 
@@ -110,9 +138,9 @@ export const MenuParserModal: React.FC<MenuParserModalProps> = ({
                 variant="primary"
                 size="sm"
                 onClick={handleApplyImport}
-                disabled={!parseResult || parseResult.totalItems === 0}
+                disabled={!parseResult || parseResult.totalItems === 0 || errorItemsCount > 0}
               >
-                Import {parseResult?.totalItems || 0} Items
+                {errorItemsCount > 0 ? `Fix ${errorItemsCount} Issue(s) to Import` : `Import ${parseResult?.totalItems || 0} Items`}
               </Button>
             ) : (
               <Button
@@ -154,6 +182,15 @@ export const MenuParserModal: React.FC<MenuParserModalProps> = ({
       ) : (
         <div className="space-y-5">
           {/* Warnings / Errors banner */}
+          {errorItemsCount > 0 && (
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+              <span>
+                <strong>{errorItemsCount} item(s) have invalid formatting or ₹0 prices.</strong> Please enter a valid price or delete them before importing.
+              </span>
+            </div>
+          )}
+
           {parseResult?.errors && parseResult.errors.length > 0 && (
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 space-y-1">
               <div className="font-bold flex items-center gap-1.5">
@@ -185,44 +222,68 @@ export const MenuParserModal: React.FC<MenuParserModalProps> = ({
                 </div>
 
                 <div className="divide-y divide-slate-100">
-                  {cat.items.map((item, itemIdx) => (
-                    <div key={item.id} className="p-2.5 px-4 flex items-center justify-between gap-3 text-xs">
-                      <div className="flex-1 font-medium text-slate-800">
-                        {item.name}
-                      </div>
-
-                      {/* Food Type Selector */}
-                      <select
-                        value={item.food_type}
-                        onChange={(e) => updateParsedItemType(catIdx, itemIdx, e.target.value as FoodType)}
-                        className="text-[11px] border border-slate-200 rounded-lg px-2 py-1 bg-white font-medium"
+                  {cat.items.map((item, itemIdx) => {
+                    const hasItemError = item.hasError || item.price <= 0 || !item.name.trim();
+                    return (
+                      <div
+                        key={item.id}
+                        className={`p-2.5 px-4 flex items-center justify-between gap-3 text-xs transition-colors ${
+                          hasItemError ? 'bg-rose-50/50 border-l-4 border-l-rose-500' : ''
+                        }`}
                       >
-                        <option value="veg">Veg</option>
-                        <option value="non-veg">Non-Veg</option>
-                        <option value="egg">Egg</option>
-                        <option value="vegan">Vegan</option>
-                      </select>
+                        <div className="flex-1 min-w-0">
+                          <input
+                            type="text"
+                            value={item.name}
+                            onChange={(e) => updateParsedItemName(catIdx, itemIdx, e.target.value)}
+                            className="w-full text-xs font-medium text-slate-800 bg-transparent border-0 border-b border-transparent hover:border-slate-300 focus:border-teal-500 focus:outline-none py-0.5 px-1 rounded"
+                            placeholder="Item Name"
+                          />
+                          {hasItemError && (
+                            <p className="text-[10px] text-rose-600 font-medium pl-1 mt-0.5">
+                              ⚠️ {item.errorMessage || (item.price <= 0 ? 'Price must be greater than ₹0.' : 'Invalid item.')}
+                            </p>
+                          )}
+                        </div>
 
-                      {/* Price editor */}
-                      <div className="flex items-center gap-1 w-24">
-                        <span className="text-slate-400">₹</span>
-                        <input
-                          type="number"
-                          value={item.price}
-                          onChange={(e) => updateParsedItemPrice(catIdx, itemIdx, parseFloat(e.target.value) || 0)}
-                          className="w-full border border-slate-200 rounded-lg px-2 py-1 font-bold text-slate-800 text-xs text-right"
-                        />
+                        {/* Food Type Selector */}
+                        <select
+                          value={item.food_type}
+                          onChange={(e) => updateParsedItemType(catIdx, itemIdx, e.target.value as FoodType)}
+                          className="text-[11px] border border-slate-200 rounded-lg px-2 py-1 bg-white font-medium"
+                        >
+                          <option value="veg">Veg</option>
+                          <option value="non-veg">Non-Veg</option>
+                          <option value="egg">Egg</option>
+                          <option value="vegan">Vegan</option>
+                        </select>
+
+                        {/* Price editor */}
+                        <div className="flex items-center gap-1 w-24">
+                          <span className="text-slate-400">₹</span>
+                          <input
+                            type="number"
+                            value={item.price}
+                            onChange={(e) => updateParsedItemPrice(catIdx, itemIdx, parseFloat(e.target.value) || 0)}
+                            className={`w-full border rounded-lg px-2 py-1 font-bold text-xs text-right ${
+                              item.price <= 0
+                                ? 'border-rose-400 bg-rose-50 text-rose-700 focus:border-rose-500'
+                                : 'border-slate-200 text-slate-800 focus:border-teal-500'
+                            }`}
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => removeParsedItem(catIdx, itemIdx)}
+                          className="text-slate-400 hover:text-rose-500 p-1 transition-colors"
+                          title="Delete Item"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() => removeParsedItem(catIdx, itemIdx)}
-                        className="text-slate-400 hover:text-rose-500 p-1 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ))}
