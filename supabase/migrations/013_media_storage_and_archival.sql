@@ -96,29 +96,25 @@ ON CONFLICT (id) DO UPDATE SET
 -- 3. STORAGE ROW-LEVEL SECURITY POLICIES (storage.objects)
 -- ============================================================================
 
--- Enable RLS on storage.objects (default in Supabase, ensure enabled)
-ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+-- Note: RLS is enabled on storage.objects by default in Supabase.
+-- Do NOT run 'ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY' as standard
+-- database roles (postgres) do not own the internal storage.objects table.
 
 -- Clean existing policies for these 4 buckets to ensure idempotency
-DO $$
-BEGIN
-  DROP POLICY IF EXISTS "Admins can view own submission cover images" ON storage.objects;
-  DROP POLICY IF EXISTS "Admins can upload own submission cover images" ON storage.objects;
-  DROP POLICY IF EXISTS "Admins can update own submission cover images" ON storage.objects;
-  DROP POLICY IF EXISTS "Admins can delete own submission cover images" ON storage.objects;
+DROP POLICY IF EXISTS "Admins can view own submission cover images" ON storage.objects;
+DROP POLICY IF EXISTS "Admins can upload own submission cover images" ON storage.objects;
+DROP POLICY IF EXISTS "Admins can update own submission cover images" ON storage.objects;
+DROP POLICY IF EXISTS "Admins can delete own submission cover images" ON storage.objects;
 
-  DROP POLICY IF EXISTS "Admins can view own submission menu pdfs" ON storage.objects;
-  DROP POLICY IF EXISTS "Admins can upload own submission menu pdfs" ON storage.objects;
-  DROP POLICY IF EXISTS "Admins can update own submission menu pdfs" ON storage.objects;
-  DROP POLICY IF EXISTS "Admins can delete own submission menu pdfs" ON storage.objects;
+DROP POLICY IF EXISTS "Admins can view own submission menu pdfs" ON storage.objects;
+DROP POLICY IF EXISTS "Admins can upload own submission menu pdfs" ON storage.objects;
+DROP POLICY IF EXISTS "Admins can update own submission menu pdfs" ON storage.objects;
+DROP POLICY IF EXISTS "Admins can delete own submission menu pdfs" ON storage.objects;
 
-  DROP POLICY IF EXISTS "Public can view business-public assets" ON storage.objects;
-  DROP POLICY IF EXISTS "Public can view menu-public assets" ON storage.objects;
-  DROP POLICY IF EXISTS "Super Admins can manage business-public assets" ON storage.objects;
-  DROP POLICY IF EXISTS "Super Admins can manage menu-public assets" ON storage.objects;
-EXCEPTION
-  WHEN OTHERS THEN NULL;
-END $$;
+DROP POLICY IF EXISTS "Public can view business-public assets" ON storage.objects;
+DROP POLICY IF EXISTS "Public can view menu-public assets" ON storage.objects;
+DROP POLICY IF EXISTS "Super Admins can manage business-public assets" ON storage.objects;
+DROP POLICY IF EXISTS "Super Admins can manage menu-public assets" ON storage.objects;
 
 -- 3A. Policies for business-submissions (Private)
 CREATE POLICY "Admins can view own submission cover images"
