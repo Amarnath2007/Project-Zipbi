@@ -60,6 +60,7 @@ export const NormalAdminWizardPage: React.FC = () => {
 
   const [step, setStep] = useState<number>(1);
   const [businessId, setBusinessId] = useState<string>(() => editBusinessId || crypto.randomUUID());
+  const [isPersistedInDb, setIsPersistedInDb] = useState<boolean>(Boolean(editBusinessId));
 
   // Form State
   const [formData, setFormData] = useState({
@@ -226,18 +227,20 @@ export const NormalAdminWizardPage: React.FC = () => {
       setIsSavingDraft(true);
       let savedBiz: Business;
 
-      if (businessId) {
+      if (isPersistedInDb) {
         savedBiz = await zipbiApi.updateBusiness(businessId, {
           ...formData,
           status: 'draft',
         });
       } else {
         savedBiz = await zipbiApi.createBusiness({
+          id: businessId,
           ...formData,
           status: 'draft',
           created_by: user?.id,
         });
         setBusinessId(savedBiz.id);
+        setIsPersistedInDb(true);
       }
 
       setLastSavedTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
@@ -340,14 +343,16 @@ export const NormalAdminWizardPage: React.FC = () => {
       setIsSubmitting(true);
       let targetId = businessId;
 
-      if (!targetId) {
+      if (!isPersistedInDb) {
         const created = await zipbiApi.createBusiness({
+          id: targetId,
           ...formData,
           status: 'draft',
           created_by: user?.id,
         });
         targetId = created.id;
         setBusinessId(created.id);
+        setIsPersistedInDb(true);
       } else {
         await zipbiApi.updateBusiness(targetId, formData);
       }
@@ -358,7 +363,7 @@ export const NormalAdminWizardPage: React.FC = () => {
       }
 
       // Submit for review via secure RPC
-      await zipbiApi.submitNormalAdminBusiness(targetId!);
+      await zipbiApi.submitNormalAdminBusiness(targetId);
 
       // Confetti celebration
       confetti({
@@ -440,6 +445,7 @@ export const NormalAdminWizardPage: React.FC = () => {
               // Reset wizard
               setStep(1);
               setBusinessId(crypto.randomUUID());
+              setIsPersistedInDb(false);
               setFormData({
                 name: '',
                 category: 'Cafe',
@@ -1304,8 +1310,8 @@ export const NormalAdminWizardPage: React.FC = () => {
             </Button>
 
             <Button
-              onClick={() => {
-                saveDraftToDatabase(true);
+              onClick={async () => {
+                await saveDraftToDatabase(true);
                 navigate('/admin/home');
               }}
               variant="secondary"

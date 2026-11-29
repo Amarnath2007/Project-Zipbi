@@ -450,7 +450,7 @@ export const zipbiApi = {
           .from('businesses')
           .select('*')
           .eq('id', id)
-          .single();
+          .maybeSingle();
 
         if (error) throw error;
         return data as Business;
@@ -469,6 +469,7 @@ export const zipbiApi = {
     const newStatus: BusinessStatus = asPublished ? 'published' : (input.status || 'draft');
 
     const newRecord: any = {
+      ...(input.id ? { id: input.id } : {}),
       name: input.name?.trim() || 'Untitled Business',
       category: input.category || 'Cafe',
       description: input.description || '',
@@ -518,6 +519,7 @@ export const zipbiApi = {
 
   async updateBusiness(id: string, updates: Partial<Business>, updatedCategories?: any[]): Promise<Business> {
     const cleanUpdates = { ...updates };
+    delete (cleanUpdates as any).id;
     delete (cleanUpdates as any).created_at;
     delete (cleanUpdates as any).cover_photo_preview_url;
     delete (cleanUpdates as any).menu_pdf_preview_url;
@@ -538,11 +540,27 @@ export const zipbiApi = {
       .update(cleanUpdates)
       .eq('id', id)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) {
       console.error('[updateBusiness] Database update rejected:', error);
       throw error;
+    }
+
+    // If 0 rows were updated, check whether the record exists in the database
+    if (!data) {
+      const { data: existing } = await supabase
+        .from('businesses')
+        .select('id')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (!existing) {
+        console.info(`[updateBusiness] Business ${id} not found in DB. Auto-creating as new record...`);
+        return this.createBusiness({ id, ...updates }, updates.status === 'published');
+      } else {
+        throw new Error('Could not update business. You may not have permission to modify this listing.');
+      }
     }
 
     // If updated categories provided, sync them
@@ -970,7 +988,7 @@ export const zipbiApi = {
           .from('admins')
           .select('role, status')
           .eq('id', user?.id || currentUser?.id)
-          .single();
+          .maybeSingle();
         if (adminRecord?.role !== 'SUPER_ADMIN') {
           throw new Error('Permission denied. Only Super Administrators can permanently delete businesses.');
         }
@@ -1133,6 +1151,11 @@ export const zipbiApi = {
     businessId: string,
     parsedCategories: { name: string; items: any[] }[]
   ): Promise<void> {
+    // Clear previous categories before re-importing to avoid duplicates
+    try {
+      await supabase.from('menu_categories').delete().eq('business_id', businessId);
+    } catch (_) {}
+
     for (let catIdx = 0; catIdx < parsedCategories.length; catIdx++) {
       const pCat = parsedCategories[catIdx];
       const { data: catData, error: catErr } = await supabase
@@ -1194,7 +1217,7 @@ export const zipbiApi = {
         .from('admins')
         .select('*')
         .eq('id', id)
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
       return data as Admin;
@@ -1474,9 +1497,12 @@ export const zipbiApi = {
       })
       .eq('id', businessId)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
+    if (!data) {
+      throw new Error('Business listing not found or permission denied to submit.');
+    }
 
     // Log activity
     await supabase.from('activity_logs').insert({

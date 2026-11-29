@@ -165,7 +165,7 @@ export const AcceptInvitePage: React.FC = () => {
           .from('admins')
           .select('*')
           .eq('id', activeUserId)
-          .single();
+          .maybeSingle();
 
         if (adminRecord) {
           setSessionUser(adminRecord);

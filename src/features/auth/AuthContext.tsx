@@ -101,7 +101,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           .from('admins')
           .select('*')
           .eq('id', session.user.id)
-          .single();
+          .maybeSingle();
 
         if (adminRecord) {
           setUser(adminRecord as Admin);
@@ -211,7 +211,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .from('admins')
         .select('*')
         .ilike('email', email.trim())
-        .single();
+        .maybeSingle();
 
       if (matchedAdmin) {
         if (matchedAdmin.status !== 'active') {
@@ -255,7 +255,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const switchUserForTesting = async (adminId: string) => {
     try {
-      const { data } = await supabase.from('admins').select('*').eq('id', adminId).single();
+      const { data } = await supabase.from('admins').select('*').eq('id', adminId).maybeSingle();
       if (data) {
         setUser(data as Admin);
         setSessionUser(data as Admin);
