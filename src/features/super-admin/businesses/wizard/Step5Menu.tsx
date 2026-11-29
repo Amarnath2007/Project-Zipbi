@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Edit2, FileText, Check, AlertCircle } from 'lucide-react';
+import { Plus, Trash2, FileText } from 'lucide-react';
 import { Button } from '@/components/shared/Button';
 import { Badge } from '@/components/shared/Badge';
 import { MenuParserModal } from './MenuParserModal';

@@ -1,6 +1,7 @@
 import React from 'react';
 import { PriceLevel } from '@/types';
 import { PRICE_LEVEL_OPTIONS } from '@/lib/utils/formatters';
+import { BUSINESS_CATEGORIES } from '@/constants';
 
 interface Step1Props {
   formData: {
@@ -19,16 +20,7 @@ export const Step1BasicInfo: React.FC<Step1Props> = ({
   updateFormData,
   errors,
 }) => {
-  const categories = [
-    'Cafe',
-    'Bakery',
-    'Coffee Roastery',
-    'Bistro',
-    'Dessert Parlour',
-    'Chai & Snacks',
-    'Pizzeria & Cafe',
-    'Artisanal Kitchen',
-  ];
+  const categories = BUSINESS_CATEGORIES;
 
   return (
     <div className="space-y-6 animate-fade-in max-w-2xl">

@@ -1,36 +1,26 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
   ArrowLeft, 
-  MapPin, 
   Check, 
   CheckCircle, 
   AlertCircle, 
-  Image as ImageIcon, 
   UtensilsCrossed, 
-  Edit2, 
   Send, 
   FileText, 
-  Sparkles, 
-  Upload, 
   X, 
   Plus, 
   Trash2,
-  Copy,
-  ExternalLink,
   FileCheck,
-  FileDown,
   RefreshCw,
-  Info,
-  Clock
+  Info
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { zipbiApi } from '@/lib/supabase/client';
-import { Business, MenuCategory, MenuItem, PriceLevel, FoodType } from '@/types';
+import { Business, PriceLevel, FoodType } from '@/types';
 import { Card } from '@/components/shared/Card';
 import { Button } from '@/components/shared/Button';
 import { LocationPickerMap } from '@/components/map/LocationPickerMap';
-import { parseGoogleDriveUrl, validateImageUrl, parseGoogleDrivePdfUrl, validatePdfAccessibility } from '@/lib/utils/gdrive';
 import { isValidGoogleMapsUrl, parseGoogleMapsLink } from '@/lib/utils/maps';
 import { parseMenuText, ParsedCategory } from '@/lib/utils/menuParser';
 import { CoverPhotoUpload } from '@/components/shared/CoverPhotoUpload';
@@ -39,18 +29,10 @@ import { mediaStorage } from '@/lib/services/mediaStorage';
 import { PRICE_LEVEL_OPTIONS, formatPriceLevel, getDisplayTimings } from '@/lib/utils/formatters';
 import { SearchableLocalityCombobox } from '@/components/shared/SearchableLocalityCombobox';
 import { ShopTimingsInput } from '@/components/shared/ShopTimingsInput';
+import { BUSINESS_CATEGORIES } from '@/constants';
 import confetti from 'canvas-confetti';
 
-const CATEGORIES = [
-  'Cafe',
-  'Coffee Roastery',
-  'Bakery',
-  'Bistro',
-  'Restaurant',
-  'Dessert / Ice Cream',
-  'Tea Lounge',
-  'Other'
-];
+const CATEGORIES = BUSINESS_CATEGORIES;
 
 export const NormalAdminWizardPage: React.FC = () => {
   const { user } = useAuth();
@@ -132,13 +114,17 @@ export const NormalAdminWizardPage: React.FC = () => {
           if (biz.cover_image_storage_path) {
             try {
               coverPreview = await mediaStorage.getSignedUrl('business-submissions', biz.cover_image_storage_path, 7200);
-            } catch (_) {}
+            } catch {
+              // Graceful fallback to existing cover_photo_url
+            }
           }
 
           if (biz.menu_pdf_storage_path) {
             try {
               menuPreview = await mediaStorage.getSignedUrl('menu-submissions', biz.menu_pdf_storage_path, 7200);
-            } catch (_) {}
+            } catch {
+              // Graceful fallback to existing menu_pdf_drive_link
+            }
           }
 
           setFormData({
@@ -1017,7 +1003,7 @@ export const NormalAdminWizardPage: React.FC = () => {
                   className="p-3.5 rounded-xl border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/20 text-left transition-all group"
                 >
                   <h4 className="text-xs font-bold text-slate-800 group-hover:text-indigo-700">
-                    📋 Paste Menu Text
+                    Paste Menu Text
                   </h4>
                   <p className="text-[11px] text-slate-400 mt-0.5">
                     Paste raw text to parse categories and items automatically.
@@ -1275,7 +1261,7 @@ export const NormalAdminWizardPage: React.FC = () => {
                   <span className="text-slate-800">Menu</span>
                 </div>
                 <p className="text-[11px] text-slate-400 pl-6">
-                  {formData.menu_pdf_drive_link ? '📄 PDF Menu Card attached • ' : ''}
+                  {formData.menu_pdf_drive_link ? 'PDF Menu Card attached • ' : ''}
                   {categories.length > 0 
                     ? `${categories.reduce((acc, c) => acc + c.items.length, 0)} items catalog` 
                     : formData.menu_pdf_drive_link ? 'No text items' : 'No menu added'}

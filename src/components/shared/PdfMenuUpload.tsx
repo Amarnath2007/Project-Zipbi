@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { FileText, Upload, CheckCircle, AlertCircle, RefreshCw, Trash2, ExternalLink, ShieldCheck } from 'lucide-react';
+import { FileText, Upload, CheckCircle, AlertCircle, RefreshCw, Trash2, ExternalLink } from 'lucide-react';
 import { mediaStorage } from '@/lib/services/mediaStorage';
 import { formatBytes } from '@/lib/utils/fileValidation';
 

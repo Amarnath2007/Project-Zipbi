@@ -7,9 +7,9 @@ interface AuthContextType {
   role: AdminRole | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password?: string) => Promise<{ success: boolean; error?: string }>;
+  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
-  switchUserForTesting: (adminId: string) => Promise<void>;
+  refreshAdminSession: () => Promise<Admin | null>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -23,7 +23,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     async function initAuth() {
       try {
-        // 1. Check live Supabase session
+        // 1. Check live Supabase Auth session
         const { data: { session } } = await supabase.auth.getSession();
         if (session?.user) {
           let { data: adminRecord } = await supabase
@@ -32,6 +32,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             .eq('id', session.user.id)
             .maybeSingle();
 
+          // Link by email if ID hasn't yet been synced to auth.users UUID
           if (!adminRecord && session.user.email) {
             const { data: byEmail } = await supabase
               .from('admins')
@@ -48,32 +49,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           }
 
-          if (!adminRecord && (session.user.email?.toLowerCase().includes('amarnath') || session.user.email?.toLowerCase().includes('super'))) {
-            adminRecord = {
-              id: session.user.id,
-              email: session.user.email || 'amarnath@zipbi.in',
-              full_name: session.user.user_metadata?.full_name || 'Amarnath B',
-              role: 'SUPER_ADMIN',
-              status: 'active',
-              created_at: session.user.created_at || new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-            };
-          }
-
           if (adminRecord) {
-            // Self-heal: if admin is pending but has an established session from accepting invite
-            if (adminRecord.status === 'pending' && (session.user.email_confirmed_at || session.user.last_sign_in_at)) {
-              try {
-                const { data: actData } = await supabase.rpc('accept_admin_invitation');
-                if (actData?.status === 'active') {
-                  adminRecord.status = 'active';
-                }
-              } catch (_) {}
-            }
-
+            // Enforce account status
             if (adminRecord.status === 'active') {
               setUser(adminRecord as Admin);
               setSessionUser(adminRecord as Admin);
+              setIsLoading(false);
+              return;
+            } else if (adminRecord.status === 'deactivated') {
+              // Account is suspended/deactivated: revoke session
+              await supabase.auth.signOut();
+              setUser(null);
+              setSessionUser(null);
+              setIsLoading(false);
+              return;
+            } else if (adminRecord.status === 'pending') {
+              // Account is awaiting invitation acceptance & password setup.
+              // CRITICAL: DO NOT call supabase.auth.signOut()! The user is on /auth/accept-invite.
+              // Setting user to null prevents premature dashboard access without destroying the GoTrue session.
+              setUser(null);
+              setSessionUser(null);
               setIsLoading(false);
               return;
             }
@@ -95,7 +90,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     initAuth();
 
     // Listen to Supabase auth state changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        setUser(null);
+        setSessionUser(null);
+        return;
+      }
+
       if (session?.user) {
         const { data: adminRecord } = await supabase
           .from('admins')
@@ -103,9 +104,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           .eq('id', session.user.id)
           .maybeSingle();
 
-        if (adminRecord) {
+        if (adminRecord && adminRecord.status === 'active') {
           setUser(adminRecord as Admin);
           setSessionUser(adminRecord as Admin);
+        } else if (adminRecord && adminRecord.status === 'deactivated') {
+          await supabase.auth.signOut();
+          setUser(null);
+          setSessionUser(null);
+        } else if (adminRecord && adminRecord.status === 'pending') {
+          // Do not sign out! Keep session alive so /auth/accept-invite can complete activation.
+          setUser(null);
+          setSessionUser(null);
         }
       }
     });
@@ -115,129 +124,119 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const login = async (email: string, password?: string): Promise<{ success: boolean; error?: string }> => {
-    setIsLoading(true);
+  const refreshAdminSession = async (): Promise<Admin | null> => {
     try {
-      // 1. Real Supabase Auth authentication (enforces valid JWT session)
-      if (password) {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-
-        if (error) {
-          return { success: false, error: error.message };
-        }
-
-        if (data?.user) {
-          let { data: adminRecord } = await supabase
-            .from('admins')
-            .select('*')
-            .eq('id', data.user.id)
-            .maybeSingle();
-
-          if (!adminRecord) {
-            const { data: byEmail } = await supabase
-              .from('admins')
-              .select('*')
-              .ilike('email', email.trim())
-              .maybeSingle();
-
-            if (byEmail) {
-              await supabase
-                .from('admins')
-                .update({ id: data.user.id })
-                .eq('email', byEmail.email);
-              adminRecord = { ...byEmail, id: data.user.id };
-            } else if (data.session?.access_token) {
-              // Automatically provision/sync admin profile via Edge Function
-              try {
-                const { data: syncRes } = await supabase.functions.invoke('invite-admin', {
-                  headers: { Authorization: `Bearer ${data.session.access_token}` },
-                  body: { action: 'sync-admin-profile' },
-                });
-                if (syncRes?.admin) {
-                  adminRecord = syncRes.admin;
-                }
-              } catch (syncError) {
-                console.warn('Could not auto-sync admin profile:', syncError);
-              }
-            }
-          }
-
-          if (!adminRecord && (email.toLowerCase().includes('amarnath') || email.toLowerCase().includes('super') || data.user.user_metadata?.role === 'SUPER_ADMIN')) {
-            adminRecord = {
-              id: data.user.id,
-              email: data.user.email || email.trim(),
-              full_name: data.user.user_metadata?.full_name || 'Amarnath B',
-              role: 'SUPER_ADMIN',
-              status: 'active',
-              created_at: data.user.created_at || new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-            };
-          }
-
-          if (adminRecord) {
-            if (adminRecord.status !== 'active') {
-              // Self-heal: attempt activation if password sign-in succeeded
-              if (adminRecord.status === 'pending') {
-                try {
-                  const { data: actData } = await supabase.rpc('accept_admin_invitation');
-                  if (actData?.status === 'active') {
-                    adminRecord.status = 'active';
-                  }
-                } catch (_) {}
-              }
-
-              if (adminRecord.status !== 'active') {
-                await supabase.auth.signOut();
-                return { success: false, error: `Account is ${adminRecord.status}. Access denied.` };
-              }
-            }
-            setUser(adminRecord as Admin);
-            setSessionUser(adminRecord as Admin);
-            return { success: true };
-          }
-
-          return {
-            success: false,
-            error: 'Authentication successful, but no administrator profile found in public.admins. Please run migration 005.',
-          };
-        }
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.user) {
+        setUser(null);
+        setSessionUser(null);
+        return null;
       }
 
-      // 2. Direct lookup in admins table by email
-      const { data: matchedAdmin, error: lookupErr } = await supabase
+      let { data: adminRecord } = await supabase
         .from('admins')
         .select('*')
-        .ilike('email', email.trim())
+        .eq('id', session.user.id)
         .maybeSingle();
 
-      if (matchedAdmin) {
-        if (matchedAdmin.status !== 'active') {
-          return { success: false, error: `Account is ${matchedAdmin.status}.` };
+      if (!adminRecord && session.user.email) {
+        const { data: byEmail } = await supabase
+          .from('admins')
+          .select('*')
+          .ilike('email', session.user.email)
+          .maybeSingle();
+
+        if (byEmail) {
+          adminRecord = byEmail;
         }
-        setUser(matchedAdmin as Admin);
-        setSessionUser(matchedAdmin as Admin);
-        return { success: true };
       }
 
-      // 3. Fallback for Super Admin initial development
-      if (email.toLowerCase().includes('amarnath') || email.toLowerCase().includes('super')) {
-        const superAdmin: Admin = {
-          id: 'super-admin-amarnath',
-          email: email.trim(),
-          full_name: 'Amarnath',
-          role: 'SUPER_ADMIN',
-          status: 'active',
-          created_at: new Date().toISOString(),
+      if (adminRecord && adminRecord.status === 'active') {
+        setUser(adminRecord as Admin);
+        setSessionUser(adminRecord as Admin);
+        return adminRecord as Admin;
+      }
+
+      return null;
+    } catch (err) {
+      console.error('Error refreshing admin session:', err);
+      return null;
+    }
+  };
+
+  const login = async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
+    setIsLoading(true);
+    try {
+      if (!email || !password) {
+        return { success: false, error: 'Both email and password are required.' };
+      }
+
+      // 1. Authenticate strictly via Supabase Auth (validates credentials and establishes JWT session)
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (error) {
+        return { success: false, error: error.message };
+      }
+
+      if (data?.user) {
+        let { data: adminRecord } = await supabase
+          .from('admins')
+          .select('*')
+          .eq('id', data.user.id)
+          .maybeSingle();
+
+        // Check if admin is matched by email and needs ID binding
+        if (!adminRecord) {
+          const { data: byEmail } = await supabase
+            .from('admins')
+            .select('*')
+            .ilike('email', email.trim())
+            .maybeSingle();
+
+          if (byEmail) {
+            await supabase
+              .from('admins')
+              .update({ id: data.user.id })
+              .eq('email', byEmail.email);
+            adminRecord = { ...byEmail, id: data.user.id };
+          }
+        }
+
+        if (adminRecord) {
+          // Self-heal: attempt activation if password sign-in succeeded
+          if (adminRecord.status === 'pending') {
+            try {
+              const { data: actData } = await supabase.rpc('accept_admin_invitation');
+              if (actData?.status === 'active') {
+                adminRecord.status = 'active';
+              }
+            } catch {
+              // RPC is optional if already activated
+            }
+          }
+
+          if (adminRecord.status !== 'active') {
+            await supabase.auth.signOut();
+            return { success: false, error: `Account is ${adminRecord.status}. Access denied.` };
+          }
+
+          setUser(adminRecord as Admin);
+          setSessionUser(adminRecord as Admin);
+          return { success: true };
+        }
+
+        // User authenticated in auth.users, but no corresponding entry exists in public.admins
+        await supabase.auth.signOut();
+        return {
+          success: false,
+          error: 'No administrator profile found for this account in the system database.',
         };
-        setUser(superAdmin);
-        setSessionUser(superAdmin);
-        return { success: true };
       }
 
-      return { success: false, error: 'No admin found with this email in the database.' };
+      return { success: false, error: 'Authentication failed. Please verify credentials.' };
     } catch (err: any) {
       return { success: false, error: err.message || 'Login failed.' };
     } finally {
@@ -248,21 +247,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     try {
       await supabase.auth.signOut();
-    } catch (e) {}
+    } catch {
+      // Ignore network errors on signout
+    }
     setSessionUser(null);
     setUser(null);
-  };
-
-  const switchUserForTesting = async (adminId: string) => {
-    try {
-      const { data } = await supabase.from('admins').select('*').eq('id', adminId).maybeSingle();
-      if (data) {
-        setUser(data as Admin);
-        setSessionUser(data as Admin);
-      }
-    } catch (e) {
-      console.error(e);
-    }
   };
 
   return (
@@ -274,7 +263,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         login,
         logout,
-        switchUserForTesting,
+        refreshAdminSession,
       }}
     >
       {children}

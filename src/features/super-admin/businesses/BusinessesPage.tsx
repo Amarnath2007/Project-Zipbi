@@ -28,6 +28,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { TableSkeleton } from '@/components/shared/LoadingSkeleton';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { formatDate } from '@/lib/utils/formatters';
+import { BUSINESS_CATEGORIES, PREDEFINED_COIMBATORE_LOCALITIES } from '@/constants';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 
 export const BusinessesPage: React.FC = () => {
@@ -163,24 +164,8 @@ export const BusinessesPage: React.FC = () => {
     }
   };
 
-  const localities = [
-    'RS Puram', 
-    'Gandhipuram', 
-    'Peelamedu', 
-    'Race Course', 
-    'Saibaba Colony', 
-    'Ramanathapuram', 
-    'Saravanampatti',
-    'Town Hall'
-  ];
-
-  const categories = [
-    'Cafe', 
-    'Bakery', 
-    'Coffee Roastery', 
-    'Bistro', 
-    'Dessert Parlour'
-  ];
+  const localities = PREDEFINED_COIMBATORE_LOCALITIES;
+  const categories = BUSINESS_CATEGORIES;
 
   const hasActiveFilters = Boolean(selectedCategory || selectedLocality || selectedAdmin);
 
@@ -369,148 +354,269 @@ export const BusinessesPage: React.FC = () => {
             onAction={() => navigate('/super-admin/businesses/new')}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/70 border-b border-slate-100 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                <tr>
-                  <th className="py-3.5 px-5">Business</th>
-                  <th className="py-3.5 px-4">Category</th>
-                  <th className="py-3.5 px-4">Location</th>
-                  <th className="py-3.5 px-4">Created By</th>
-                  <th className="py-3.5 px-4">Created Date</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {businesses.map((biz) => (
-                  <tr key={biz.id} className="hover:bg-slate-50/60 transition-colors">
-                    {/* Business Name & thumbnail */}
-                    <td className="py-3.5 px-5">
-                      <div className="flex items-center gap-3">
-                        <img
-                          src={biz.cover_photo_url}
-                          alt={biz.name}
-                          className="w-10 h-10 rounded-xl object-cover shrink-0 border border-slate-200/80 shadow-xs"
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=200';
-                          }}
-                        />
-                        <div className="min-w-0">
-                          <button
-                            onClick={() => navigate(`/super-admin/businesses/${biz.id}`)}
-                            className="font-bold text-slate-900 hover:text-teal-600 truncate block text-left text-xs sm:text-sm transition-colors"
-                          >
-                            {biz.name}
-                          </button>
-                          <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1.5">
-                            <span className="font-semibold text-teal-700">{biz.price_level}</span>
-                            <span>•</span>
-                            <span>{biz.phone || 'No phone'}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* Category */}
-                    <td className="py-3.5 px-4 text-slate-700 font-medium">
-                      {biz.category}
-                    </td>
-
-                    {/* Location */}
-                    <td className="py-3.5 px-4 text-slate-600">
-                      <div className="flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="font-medium text-slate-800">{biz.locality}</span>
-                      </div>
-                      <div className="text-[11px] text-slate-400 truncate max-w-xs mt-0.5">
-                        {biz.address}
-                      </div>
-                    </td>
-
-                    {/* Created By */}
-                    <td className="py-3.5 px-4 text-slate-600">
-                      <div className="flex items-center gap-1.5">
-                        <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span>{biz.created_by_name || 'Admin'}</span>
-                      </div>
-                    </td>
-
-                    {/* Created Date */}
-                    <td className="py-3.5 px-4 text-slate-500 whitespace-nowrap">
-                      {formatDate(biz.created_at)}
-                    </td>
-
-                    {/* Status Badge */}
-                    <td className="py-3.5 px-4">
-                      <Badge variant={biz.is_archived ? 'archived' : biz.status} />
-                    </td>
-
-                    {/* Actions Menu */}
-                    <td className="py-3.5 px-5 text-right relative">
-                      <div className="flex items-center justify-end gap-1">
+          <>
+            {/* 1. Mobile & Tablet Responsive Cards (< lg) */}
+            <div className="block lg:hidden divide-y divide-slate-100">
+              {businesses.map((biz) => (
+                <div key={biz.id} className="p-4 sm:p-5 hover:bg-slate-50/50 transition-colors space-y-3">
+                  {/* Top row: Thumbnail, Name, Price badge, Status badge */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <img
+                        src={biz.cover_photo_url}
+                        alt={biz.name}
+                        className="w-12 h-12 rounded-xl object-cover shrink-0 border border-slate-200/80 shadow-xs"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=200';
+                        }}
+                      />
+                      <div className="min-w-0">
                         <button
                           onClick={() => navigate(`/super-admin/businesses/${biz.id}`)}
-                          className="p-1.5 text-slate-500 hover:text-teal-600 hover:bg-slate-100 rounded-lg transition-colors"
-                          title="View Details"
+                          className="font-bold text-slate-900 hover:text-teal-600 truncate block text-left text-sm transition-colors"
                         >
-                          <Eye className="w-4 h-4" />
+                          {biz.name}
                         </button>
-                        <button
-                          onClick={() => navigate(`/super-admin/businesses/${biz.id}?edit=true`)}
-                          className="p-1.5 text-slate-500 hover:text-teal-600 hover:bg-slate-100 rounded-lg transition-colors"
-                          title="Edit"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-
-                        {biz.is_archived || biz.status === 'archived' ? (
-                          <button
-                            onClick={() => {
-                              setActionTarget(biz);
-                              setConfirmType('restore');
-                            }}
-                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
-                            title="Restore Business"
-                          >
-                            <RotateCcw className="w-4 h-4" />
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => {
-                              setActionTarget(biz);
-                              setConfirmType('archive');
-                            }}
-                            className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
-                            title="Archive Business"
-                          >
-                            <Archive className="w-4 h-4" />
-                          </button>
-                        )}
-
-                        {/* Permanently Delete Action */}
-                        <button
-                          onClick={() => {
-                            setActionTarget(biz);
-                            setConfirmType('delete');
-                            setActionError(null);
-                          }}
-                          className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                          title="Permanently Delete Business"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="mt-1 flex items-center gap-2 flex-wrap">
+                          {biz.price_level && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200/60">
+                              {biz.price_level}
+                            </span>
+                          )}
+                          <span className="text-[11px] text-slate-500 font-medium truncate">
+                            {biz.category}
+                          </span>
+                        </div>
                       </div>
-                    </td>
+                    </div>
+
+                    <div className="shrink-0">
+                      <Badge variant={biz.is_archived ? 'archived' : biz.status} />
+                    </div>
+                  </div>
+
+                  {/* Details row: Locality, Creator, Date */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1 text-xs text-slate-600">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="truncate">{biz.locality || 'Coimbatore'}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="truncate">{biz.created_by_name || 'Admin'}</span>
+                    </div>
+                    <div className="col-span-2 sm:col-span-1 text-[11px] text-slate-400 sm:text-right">
+                      {formatDate(biz.created_at)}
+                    </div>
+                  </div>
+
+                  {/* Action buttons row */}
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-1.5">
+                    <button
+                      onClick={() => navigate(`/super-admin/businesses/${biz.id}`)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-slate-500" />
+                      <span>View</span>
+                    </button>
+                    <button
+                      onClick={() => navigate(`/super-admin/businesses/${biz.id}?edit=true`)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors"
+                    >
+                      <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Edit</span>
+                    </button>
+                    {biz.is_archived || biz.status === 'archived' ? (
+                      <button
+                        onClick={() => {
+                          setActionTarget(biz);
+                          setConfirmType('restore');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Restore</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          setActionTarget(biz);
+                          setConfirmType('archive');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors"
+                      >
+                        <Archive className="w-3.5 h-3.5" />
+                        <span>Archive</span>
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        setActionTarget(biz);
+                        setConfirmType('delete');
+                        setActionError(null);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* 2. Desktop View Table (>= lg) */}
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full text-left text-xs table-fixed">
+                <thead className="bg-slate-50/70 border-b border-slate-100 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                  <tr>
+                    <th className="py-3.5 px-5 w-[30%] min-w-[280px]">Business</th>
+                    <th className="py-3.5 px-4 w-[13%] min-w-[120px]">Category</th>
+                    <th className="py-3.5 px-4 w-[16%] min-w-[140px]">Location</th>
+                    <th className="py-3.5 px-4 w-[13%] min-w-[120px]">Created By</th>
+                    <th className="py-3.5 px-4 w-[11%] min-w-[110px]">Created Date</th>
+                    <th className="py-3.5 px-4 w-[9%] min-w-[90px]">Status</th>
+                    <th className="py-3.5 px-5 w-[14%] min-w-[140px] text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {businesses.map((biz) => (
+                    <tr key={biz.id} className="hover:bg-slate-50/60 transition-colors h-[72px]">
+                      {/* Business Name, 48x48 Thumbnail & Price Badge */}
+                      <td className="py-3 px-5 align-middle">
+                        <div className="flex items-center gap-3.5">
+                          <img
+                            src={biz.cover_photo_url}
+                            alt={biz.name}
+                            className="w-12 h-12 rounded-xl object-cover shrink-0 border border-slate-200/80 shadow-xs"
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=200';
+                            }}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <button
+                              onClick={() => navigate(`/super-admin/businesses/${biz.id}`)}
+                              className="font-bold text-slate-900 hover:text-teal-600 truncate block text-left text-sm transition-colors"
+                            >
+                              {biz.name}
+                            </button>
+                            <div className="mt-1 flex items-center gap-2">
+                              {biz.price_level && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200/60">
+                                  {biz.price_level}
+                                </span>
+                              )}
+                              {biz.phone && (
+                                <span className="text-[11px] text-slate-400 truncate">
+                                  {biz.phone}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Category */}
+                      <td className="py-3 px-4 align-middle text-slate-700 font-medium truncate">
+                        {biz.category}
+                      </td>
+
+                      {/* Location */}
+                      <td className="py-3 px-4 align-middle text-slate-600">
+                        <div className="flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="font-medium text-slate-800 truncate">{biz.locality || 'Coimbatore'}</span>
+                        </div>
+                        {biz.address && (
+                          <div className="text-[11px] text-slate-400 truncate mt-0.5 max-w-[160px]">
+                            {biz.address}
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Created By */}
+                      <td className="py-3 px-4 align-middle text-slate-600">
+                        <div className="flex items-center gap-1.5">
+                          <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="truncate">{biz.created_by_name || 'Admin'}</span>
+                        </div>
+                      </td>
+
+                      {/* Created Date */}
+                      <td className="py-3 px-4 align-middle text-slate-500 whitespace-nowrap">
+                        {formatDate(biz.created_at)}
+                      </td>
+
+                      {/* Status Badge */}
+                      <td className="py-3 px-4 align-middle">
+                        <Badge variant={biz.is_archived ? 'archived' : biz.status} />
+                      </td>
+
+                      {/* Actions */}
+                      <td className="py-3 px-5 align-middle text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => navigate(`/super-admin/businesses/${biz.id}`)}
+                            className="p-1.5 text-slate-500 hover:text-teal-600 hover:bg-slate-100 rounded-lg transition-colors"
+                            title="View Details"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => navigate(`/super-admin/businesses/${biz.id}?edit=true`)}
+                            className="p-1.5 text-slate-500 hover:text-teal-600 hover:bg-slate-100 rounded-lg transition-colors"
+                            title="Edit Business"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+
+                          {biz.is_archived || biz.status === 'archived' ? (
+                            <button
+                              onClick={() => {
+                                setActionTarget(biz);
+                                setConfirmType('restore');
+                              }}
+                              className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                              title="Restore Business"
+                            >
+                              <RotateCcw className="w-4 h-4" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => {
+                                setActionTarget(biz);
+                                setConfirmType('archive');
+                              }}
+                              className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                              title="Archive Business"
+                            >
+                              <Archive className="w-4 h-4" />
+                            </button>
+                          )}
+
+                          <button
+                            onClick={() => {
+                              setActionTarget(biz);
+                              setConfirmType('delete');
+                              setActionError(null);
+                            }}
+                            className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                            title="Permanently Delete Business"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
 
         {/* Pagination footer */}
-        <div className="p-4">
+        <div className="p-4 border-t border-slate-100">
           <Pagination
             currentPage={currentPage}
             totalPages={totalPages}

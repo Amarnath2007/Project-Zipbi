@@ -1,18 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Plus, 
   Search, 
   MapPin, 
-  Clock, 
-  ChevronRight, 
-  Edit3, 
-  Trash2, 
-  Send, 
-  Eye, 
-  AlertTriangle,
-  Store,
-  Layers
+  ChevronRight,
+  Store
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { zipbiApi } from '@/lib/supabase/client';
@@ -21,10 +14,8 @@ import { queryCache } from '@/lib/cache/queryCache';
 import { Business } from '@/types';
 import { Card } from '@/components/shared/Card';
 import { Button } from '@/components/shared/Button';
-import { SearchInput } from '@/components/shared/SearchInput';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { TableSkeleton } from '@/components/shared/LoadingSkeleton';
-import { EmptyState } from '@/components/shared/EmptyState';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { formatRelativeTime } from '@/lib/utils/formatters';
 import { Badge } from '@/components/shared/Badge';
@@ -45,7 +36,7 @@ export const MyListingsPage: React.FC = () => {
   const [deleteTarget, setDeleteTarget] = useState<Business | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const fetchListings = async () => {
+  const fetchListings = useCallback(async () => {
     if (!user) return;
     try {
       setIsLoading(true);
@@ -56,11 +47,11 @@ export const MyListingsPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
     fetchListings();
-  }, [user?.id]);
+  }, [fetchListings]);
 
   // Live real-time & cross-tab synchronization listener
   useSyncListener(fetchListings);

@@ -1,22 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   History, 
-  Filter, 
-  Search, 
   User, 
   Store, 
-  Calendar, 
   CheckCircle, 
   FileText, 
   Edit3, 
   RotateCcw, 
   Archive,
   Eye,
-  SlidersHorizontal,
   Trash2
 } from 'lucide-react';
 import { zipbiApi } from '@/lib/supabase/client';
-import { ActivityLog, Admin, Business } from '@/types';
+import { ActivityLog, Admin } from '@/types';
 import { Card } from '@/components/shared/Card';
 import { Button } from '@/components/shared/Button';
 import { Modal } from '@/components/shared/Modal';
@@ -31,7 +27,7 @@ export const ActivityLogsPage: React.FC = () => {
   const [selectedLog, setSelectedLog] = useState<ActivityLog | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchLogs = async () => {
+  const fetchLogs = useCallback(async () => {
     try {
       setIsLoading(true);
       const data = await zipbiApi.getRecentActivities(100, {
@@ -44,7 +40,7 @@ export const ActivityLogsPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [selectedAdminId, selectedActionType]);
 
   useEffect(() => {
     zipbiApi.getAdmins().then(setAdminsList);
@@ -52,7 +48,7 @@ export const ActivityLogsPage: React.FC = () => {
 
   useEffect(() => {
     fetchLogs();
-  }, [selectedAdminId, selectedActionType]);
+  }, [fetchLogs]);
 
   const actionTypes = [
     { value: 'BUSINESS_APPROVED', label: 'Business Approved' },

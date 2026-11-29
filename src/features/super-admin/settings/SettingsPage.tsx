@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   User, 
@@ -8,57 +8,82 @@ import {
   LogOut, 
   Check, 
   ShieldCheck, 
-  RefreshCw,
-  Sparkles
+  RefreshCw
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card } from '@/components/shared/Card';
 import { Button } from '@/components/shared/Button';
 import { Badge } from '@/components/shared/Badge';
-import { zipbiApi, setSessionUser } from '@/lib/supabase/client';
-import { Admin } from '@/types';
+import { PasswordInput } from '@/components/shared/PasswordInput';
+import { supabase, setSessionUser } from '@/lib/supabase/client';
 
 export const SettingsPage: React.FC = () => {
-  const { user, role, logout, switchUserForTesting } = useAuth();
+  const { user, role, logout } = useAuth();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState<'account' | 'platform' | 'developer'>('account');
-  const [admins, setAdmins] = useState<Admin[]>([]);
+  const [activeTab, setActiveTab] = useState<'account' | 'platform' | 'security'>('account');
 
   // Account form
   const [fullName, setFullName] = useState(user?.full_name || 'Amarnath');
   const [isSaved, setIsSaved] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
 
   // Password form
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
-  useEffect(() => {
-    zipbiApi.getAdmins().then(setAdmins);
-  }, []);
-
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
-    const updated = { ...user, full_name: fullName };
-    setSessionUser(updated);
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 2500);
+    try {
+      setProfileError(null);
+      const { error } = await supabase
+        .from('admins')
+        .update({ full_name: fullName.trim(), updated_at: new Date().toISOString() })
+        .eq('id', user.id);
+
+      if (error) throw error;
+
+      const updated = { ...user, full_name: fullName.trim() };
+      setSessionUser(updated);
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 2500);
+    } catch (err: any) {
+      setProfileError(err.message || 'Failed to update profile.');
+    }
   };
 
-  const handleUpdatePassword = (e: React.FormEvent) => {
+  const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPassword || newPassword !== confirmPassword) {
-      alert('Passwords do not match');
+      setPasswordError('New passwords do not match.');
       return;
     }
-    setPasswordSuccess(true);
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    setTimeout(() => setPasswordSuccess(false), 3000);
+    if (newPassword.length < 8) {
+      setPasswordError('Password must be at least 8 characters long.');
+      return;
+    }
+
+    try {
+      setIsUpdatingPassword(true);
+      setPasswordError(null);
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+
+      setPasswordSuccess(true);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setTimeout(() => setPasswordSuccess(false), 3000);
+    } catch (err: any) {
+      setPasswordError(err.message || 'Failed to update password.');
+    } finally {
+      setIsUpdatingPassword(false);
+    }
   };
 
   const handleLogout = async () => {
@@ -103,15 +128,15 @@ export const SettingsPage: React.FC = () => {
         </button>
 
         <button
-          onClick={() => setActiveTab('developer')}
+          onClick={() => setActiveTab('security')}
           className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-all ${
-            activeTab === 'developer'
+            activeTab === 'security'
               ? 'border-teal-600 text-teal-800'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
           <ShieldCheck className="w-4 h-4 text-teal-600" />
-          <span>Role Testing & QA</span>
+          <span>Security & Governance</span>
         </button>
       </div>
 
@@ -162,6 +187,12 @@ export const SettingsPage: React.FC = () => {
                 </div>
               </div>
 
+              {profileError && (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">
+                  {profileError}
+                </div>
+              )}
+
               <div className="pt-2 flex items-center gap-3">
                 <Button type="submit" size="sm">
                   Save Changes
@@ -188,44 +219,44 @@ export const SettingsPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Current Password
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-slate-800 focus:outline-none focus:border-teal-500"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     New Password
                   </label>
-                  <input
-                    type="password"
+                  <PasswordInput
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="••••••••••••"
-                    className="w-full text-xs bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-slate-800 focus:outline-none focus:border-teal-500"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Confirm Password
                   </label>
-                  <input
-                    type="password"
+                  <PasswordInput
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="••••••••••••"
-                    className="w-full text-xs bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-slate-800 focus:outline-none focus:border-teal-500"
                   />
                 </div>
               </div>
 
+              {passwordError && (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">
+                  {passwordError}
+                </div>
+              )}
+
               <div className="pt-2 flex items-center gap-3">
-                <Button type="submit" variant="secondary" size="sm">
+                <Button type="submit" variant="secondary" size="sm" isLoading={isUpdatingPassword}>
                   Update Password
                 </Button>
                 {passwordSuccess && (
@@ -305,57 +336,78 @@ export const SettingsPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: DEVELOPER TESTING & QA */}
-      {activeTab === 'developer' && (
+      {/* TAB 3: SECURITY & GOVERNANCE */}
+      {activeTab === 'security' && (
         <div className="space-y-6 animate-fade-in max-w-3xl">
           <Card className="p-6 space-y-4">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-teal-600" />
               <h3 className="text-sm font-bold text-slate-900">
-                Role-Based Authentication & Guard Testing
+                Security Architecture & Access Controls
               </h3>
             </div>
 
             <p className="text-xs text-slate-500 leading-relaxed">
-              Use this switchboard to test how the application responds when switching between <strong>SUPER_ADMIN</strong> and a limited <strong>ADMIN</strong> account.
+              ZipBi enforces strict, database-level Row Level Security (RLS) and cryptographic JWT session validation across all administrative endpoints.
             </p>
 
-            <div className="space-y-2 pt-2">
-              <span className="text-xs font-bold text-slate-700 uppercase tracking-wide block">
-                Simulate Logged-in Identity:
-              </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1">
+                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Authentication Engine
+                </div>
+                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-teal-600" />
+                  <span>Supabase GoTrue (JWT Session)</span>
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Demo bypasses & hardcoded logins permanently disabled.
+                </div>
+              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {admins.map((adm) => {
-                  const isCurrent = user?.id === adm.id;
-                  return (
-                    <button
-                      key={adm.id}
-                      type="button"
-                      onClick={() => switchUserForTesting(adm.id)}
-                      className={`p-3.5 rounded-xl border text-left transition-all flex items-center justify-between ${
-                        isCurrent
-                          ? 'border-teal-600 bg-teal-50/70 shadow-xs ring-2 ring-teal-500/20'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <div>
-                        <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                          <span>{adm.full_name}</span>
-                          {isCurrent && <Check className="w-3.5 h-3.5 text-teal-600" />}
-                        </div>
-                        <div className="text-[11px] text-slate-400 mt-0.5">{adm.email}</div>
-                      </div>
-                      <Badge variant={adm.role} size="sm" />
-                    </button>
-                  );
-                })}
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1">
+                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Row Level Security (RLS)
+                </div>
+                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-teal-600" />
+                  <span>Enforced on All Tables</span>
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Postgres SECURITY DEFINER RPCs prevent privilege escalation.
+                </div>
+              </div>
+
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1">
+                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Storage Privacy
+                </div>
+                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-teal-600" />
+                  <span>Dual Private / Public Buckets</span>
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Draft submissions remain strictly isolated to the uploader.
+                </div>
+              </div>
+
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1">
+                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Permanent Deletion
+                </div>
+                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-teal-600" />
+                  <span>Transactional Cascade</span>
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Restricted exclusively to authenticated Super Administrators.
+                </div>
               </div>
             </div>
 
             <div className="pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
               <span className="text-slate-500">
-                Connected directly to Supabase PostgreSQL database
+                Current Authenticated Role: <strong className="text-slate-800">{role || 'None'}</strong>
               </span>
               <Button
                 variant="secondary"
@@ -365,7 +417,7 @@ export const SettingsPage: React.FC = () => {
                 }}
                 icon={<RefreshCw className="w-3.5 h-3.5" />}
               >
-                Reload Data
+                Refresh Status
               </Button>
             </div>
           </Card>

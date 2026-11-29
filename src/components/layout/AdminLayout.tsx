@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
@@ -8,21 +8,20 @@ export const AdminLayout: React.FC = () => {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(5);
 
-  const fetchBadge = async () => {
+  const fetchBadge = useCallback(async () => {
     try {
       const count = await zipbiApi.getPendingReviewCount();
       setPendingCount(count);
     } catch (e) {
       console.error(e);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchBadge();
-    // Refresh badge count periodically in background without competing with navigation
     const interval = setInterval(fetchBadge, 45000);
     return () => clearInterval(interval);
-  }, []);
+  }, [fetchBadge]);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex">

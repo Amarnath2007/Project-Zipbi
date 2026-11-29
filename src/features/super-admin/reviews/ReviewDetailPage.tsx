@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { 
   ArrowLeft, 
@@ -8,10 +8,7 @@ import {
   MapPin, 
   Phone, 
   Clock, 
-  User, 
-  Calendar,
   ExternalLink,
-  AlertCircle,
   UtensilsCrossed,
   FileText,
   Edit3,
@@ -64,10 +61,9 @@ export const ReviewDetailPage: React.FC = () => {
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (!id) return;
     try {
-      setIsLoading(true);
       const [biz, cats, fbs] = await Promise.all([
         zipbiApi.getBusinessById(id),
         zipbiApi.getMenuCategories(id),
@@ -88,7 +84,7 @@ export const ReviewDetailPage: React.FC = () => {
           const { mediaStorage } = await import('@/lib/services/mediaStorage');
           const signed = await mediaStorage.getSignedUrl('business-submissions', biz.cover_image_storage_path, 7200);
           setCoverPreviewUrl(signed);
-        } catch (_) {
+        } catch {
           setCoverPreviewUrl(biz.cover_photo_url);
         }
       } else {
@@ -100,7 +96,7 @@ export const ReviewDetailPage: React.FC = () => {
           const { mediaStorage } = await import('@/lib/services/mediaStorage');
           const signed = await mediaStorage.getSignedUrl('menu-submissions', biz.menu_pdf_storage_path, 7200);
           setMenuPdfPreviewUrl(signed);
-        } catch (_) {
+        } catch {
           setMenuPdfPreviewUrl(biz.menu_pdf_drive_link || '');
         }
       } else {
@@ -111,11 +107,11 @@ export const ReviewDetailPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [id, navigate]);
 
   useEffect(() => {
     loadData();
-  }, [id]);
+  }, [loadData]);
 
   // Action: Send Feedback to Normal Admin
   const handleSendFeedback = async () => {
@@ -199,7 +195,9 @@ export const ReviewDetailPage: React.FC = () => {
           origin: { y: 0.6 },
           colors: ['#0d9488', '#10b981', '#14b8a6'],
         });
-      } catch (e) {}
+      } catch {
+        // Confetti animation is purely decorative
+      }
 
       setIsApproveOpen(false);
       navigate(`/super-admin/businesses/${business.id}`);

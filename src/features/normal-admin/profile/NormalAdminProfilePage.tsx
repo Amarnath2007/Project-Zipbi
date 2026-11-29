@@ -6,21 +6,15 @@ import {
   Lock, 
   HelpCircle, 
   LogOut, 
-  ChevronRight, 
-  ShieldCheck, 
-  Check, 
-  AlertCircle,
-  X,
-  Mail,
-  Calendar,
-  Sparkles
+  ChevronRight,
+  X
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { zipbiApi, supabase } from '@/lib/supabase/client';
+import { PasswordInput } from '@/components/shared/PasswordInput';
 import { NormalAdminMetrics } from '@/types';
 import { Card } from '@/components/shared/Card';
 import { Button } from '@/components/shared/Button';
-import { formatDate } from '@/lib/utils/formatters';
 
 export const NormalAdminProfilePage: React.FC = () => {
   const { user, logout } = useAuth();
@@ -251,13 +245,11 @@ export const NormalAdminProfilePage: React.FC = () => {
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   New Password
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Min. 6 characters"
                   required
-                  className="w-full text-xs border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:border-teal-500"
                 />
               </div>
 
@@ -265,13 +257,11 @@ export const NormalAdminProfilePage: React.FC = () => {
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   Confirm New Password
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter password"
                   required
-                  className="w-full text-xs border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:border-teal-500"
                 />
               </div>
 

@@ -9,7 +9,6 @@ import {
   TopContributor,
   BusinessStatus,
   AdminStatus,
-  FoodType,
   Notification,
   NormalAdminMetrics,
   BusinessFeedback

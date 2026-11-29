@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { 
   ArrowLeft, 
@@ -12,8 +12,6 @@ import {
   Plus, 
   Trash2, 
   Edit2, 
-  Save, 
-  Check, 
   AlertCircle,
   ExternalLink,
   Archive,
@@ -31,7 +29,7 @@ import { Modal } from '@/components/shared/Modal';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { LocationPickerMap } from '@/components/map/LocationPickerMap';
 import { parseGoogleDriveUrl, validateImageUrl } from '@/lib/utils/gdrive';
-import { formatDateTime, formatRelativeTime, formatPriceLevel, getDisplayTimings } from '@/lib/utils/formatters';
+import { formatDateTime, formatPriceLevel, getDisplayTimings } from '@/lib/utils/formatters';
 
 export const BusinessDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -104,7 +102,7 @@ export const BusinessDetailsPage: React.FC = () => {
     }
   };
 
-  const loadAllData = async () => {
+  const loadAllData = useCallback(async () => {
     if (!id) return;
     try {
       setIsLoading(true);
@@ -129,11 +127,11 @@ export const BusinessDetailsPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [id, navigate, selectedCatId]);
 
   useEffect(() => {
     loadAllData();
-  }, [id]);
+  }, [loadAllData]);
 
   // Handle Add Category
   const handleCreateCategory = async () => {

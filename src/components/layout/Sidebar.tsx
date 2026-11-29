@@ -28,7 +28,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpenMobile = false, 
   onCloseMobile 
 }) => {
-  const { user, role, logout, switchUserForTesting } = useAuth();
+  const { user, role, logout } = useAuth();
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const navigate = useNavigate();
 
@@ -71,12 +71,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Brand Header */}
       <div className="flex items-center justify-between px-6 pt-6 pb-6">
         <div className="flex items-center gap-3">
-          {/* Logo Pin Icon matching screenshot */}
-          <div className="w-10 h-10 rounded-2xl bg-teal-500/20 border border-teal-500/40 flex items-center justify-center shadow-inner">
-            <div className="w-5 h-5 rounded-full bg-teal-500 flex items-center justify-center">
-              <div className="w-2 h-2 rounded-full bg-white" />
-            </div>
-          </div>
+          <img
+            src="/zipbi-icon-transparent.png"
+            alt="ZipBi Logo"
+            className="w-9 h-9 object-contain shrink-0"
+          />
           <div>
             <div className="text-lg font-bold text-white tracking-tight leading-none">
               ZipBi

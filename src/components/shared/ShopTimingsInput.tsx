@@ -28,8 +28,8 @@ export const ShopTimingsInput: React.FC<ShopTimingsInputProps> = ({
   // Sync if value changes externally (e.g., when editing existing business)
   useEffect(() => {
     const p = parseShopTimingsRange(value);
-    if (p.open && p.open !== openTime) setOpenTime(p.open);
-    if (p.close && p.close !== closeTime) setCloseTime(p.close);
+    if (p.open) setOpenTime((prev) => (p.open !== prev ? p.open : prev));
+    if (p.close) setCloseTime((prev) => (p.close !== prev ? p.close : prev));
   }, [value]);
 
   const handleOpenChange = (newOpen: string) => {

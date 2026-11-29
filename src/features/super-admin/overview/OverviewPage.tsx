@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { 
   Store, 
@@ -39,6 +39,7 @@ export const OverviewPage: React.FC = () => {
   const [topContributors, setTopContributors] = useState<TopContributor[]>(() => 
     queryCache.getImmediate<TopContributor[]>('top_contributors_month') || []
   );
+  const [contributorsPeriod, setContributorsPeriod] = useState<'week' | 'month' | 'all'>('month');
   const [recentActivities, setRecentActivities] = useState<ActivityLog[]>(() => 
     queryCache.getImmediate<ActivityLog[]>('recent_activities_4_{}') || []
   );
@@ -49,7 +50,7 @@ export const OverviewPage: React.FC = () => {
   const [isContributorsLoading, setIsContributorsLoading] = useState(topContributors.length === 0);
   const [isActivitiesLoading, setIsActivitiesLoading] = useState(recentActivities.length === 0);
 
-  const loadAllDashboardData = () => {
+  const loadAllDashboardData = useCallback(() => {
     // 1. Prioritize KPI Metrics (sub-millisecond when cached or sub-15ms via RPC)
     zipbiApi.getDashboardMetrics()
       .then((m) => {
@@ -73,7 +74,7 @@ export const OverviewPage: React.FC = () => {
       });
 
     // 3. Fetch Top Contributors independently
-    zipbiApi.getTopContributors('month')
+    zipbiApi.getTopContributors(contributorsPeriod)
       .then((contributors) => {
         setTopContributors(contributors.slice(0, 3));
         setIsContributorsLoading(false);
@@ -93,11 +94,11 @@ export const OverviewPage: React.FC = () => {
         console.error('Error fetching recent activities:', err);
         setIsActivitiesLoading(false);
       });
-  };
+  }, [contributorsPeriod]);
 
   useEffect(() => {
     loadAllDashboardData();
-  }, []);
+  }, [loadAllDashboardData]);
 
   // Live real-time & cross-tab synchronization listener
   useSyncListener(loadAllDashboardData);
@@ -185,13 +186,13 @@ export const OverviewPage: React.FC = () => {
               iconColor="text-amber-600"
             />
 
-            {/* Card 4: Active Admins */}
+            {/* Card 4: Active Admins (Normal Admins) */}
             <KpiCard
               title="Active Admins"
               value={metrics.active_admins}
               trend={metrics.active_admins_trend}
               trendDirection="up"
-              subtitle="Team members on platform"
+              subtitle="Active Normal Admins"
               icon={<Users className="w-5 h-5" />}
               iconBgColor="bg-indigo-50"
               iconColor="text-indigo-600"
@@ -205,9 +206,9 @@ export const OverviewPage: React.FC = () => {
       </div>
 
       {/* Row 2: Submissions Awaiting Review & Top Contributors */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Submissions Awaiting Review (8 cols) */}
-        <Card className="lg:col-span-8 flex flex-col justify-between p-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {/* Submissions Awaiting Review (8 cols on xl, 7 on lg) */}
+        <Card className="lg:col-span-7 xl:col-span-8 flex flex-col justify-between p-5 sm:p-6 h-full">
           <div>
             {/* Header */}
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
@@ -250,69 +251,69 @@ export const OverviewPage: React.FC = () => {
               </div>
             ) : (
               <div className="overflow-x-auto mt-2">
-                <table className="w-full text-left">
+                <table className="w-full text-left text-xs table-fixed">
                   <thead>
                     <tr className="border-b border-slate-100 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                      <th className="py-3 px-2">Business</th>
-                      <th className="py-3 px-2">Location</th>
-                      <th className="py-3 px-2">Submitted By</th>
-                      <th className="py-3 px-2">Submitted On</th>
-                      <th className="py-3 px-2 text-right">Action</th>
+                      <th className="py-3 px-3 w-[38%] min-w-[200px]">Business</th>
+                      <th className="py-3 px-3 w-[22%] min-w-[120px]">Location</th>
+                      <th className="py-3 px-3 w-[16%] min-w-[100px]">Submitted By</th>
+                      <th className="py-3 px-3 w-[12%] min-w-[80px]">Date</th>
+                      <th className="py-3 px-3 w-[12%] min-w-[80px] text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-50 text-xs">
                     {pendingSubmissions.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="py-8 text-center text-slate-400">
-                          No submissions currently awaiting review. Great job!
+                          No submissions currently awaiting review.
                         </td>
                       </tr>
                     ) : (
                       pendingSubmissions.map((biz) => (
-                        <tr key={biz.id} className="hover:bg-slate-50/70 transition-colors">
+                        <tr key={biz.id} className="hover:bg-slate-50/70 transition-colors h-[64px]">
                           {/* Business name + thumbnail + category */}
-                          <td className="py-3.5 px-2">
+                          <td className="py-2.5 px-3 align-middle">
                             <div className="flex items-center gap-3">
                               <img
                                 src={biz.cover_photo_url}
                                 alt={biz.name}
-                                className="w-10 h-10 rounded-xl object-cover shrink-0 border border-slate-200/80 shadow-xs"
+                                className="w-12 h-12 rounded-xl object-cover shrink-0 border border-slate-200/80 shadow-xs"
                                 onError={(e) => {
                                   (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=200';
                                 }}
                               />
-                              <div>
-                                <div className="font-semibold text-slate-900 hover:text-teal-600 cursor-pointer" onClick={() => navigate(`/super-admin/reviews/${biz.id}`)}>
+                              <div className="min-w-0 flex-1">
+                                <div className="font-semibold text-slate-900 hover:text-teal-600 cursor-pointer truncate" onClick={() => navigate(`/super-admin/reviews/${biz.id}`)}>
                                   {biz.name}
                                 </div>
-                                <div className="text-[11px] text-slate-400">{biz.category}</div>
+                                <div className="text-[11px] text-slate-400 truncate mt-0.5">{biz.category}</div>
                               </div>
                             </div>
                           </td>
 
                           {/* Location */}
-                          <td className="py-3.5 px-2 text-slate-600">
+                          <td className="py-2.5 px-3 align-middle text-slate-600">
                             <div className="flex items-center gap-1.5">
                               <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                              <span>{biz.locality}</span>
+                              <span className="truncate">{biz.locality}</span>
                             </div>
                           </td>
 
                           {/* Submitted By */}
-                          <td className="py-3.5 px-2 text-slate-600">
+                          <td className="py-2.5 px-3 align-middle text-slate-600">
                             <div className="flex items-center gap-1.5">
                               <UserIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                              <span>{biz.created_by_name || 'Admin'}</span>
+                              <span className="truncate">{biz.created_by_name || 'Admin'}</span>
                             </div>
                           </td>
 
                           {/* Submitted On */}
-                          <td className="py-3.5 px-2 text-slate-500">
+                          <td className="py-2.5 px-3 align-middle text-slate-500 whitespace-nowrap">
                             {biz.submitted_at ? formatRelativeTime(biz.submitted_at) : 'Recently'}
                           </td>
 
                           {/* Review Action */}
-                          <td className="py-3.5 px-2 text-right">
+                          <td className="py-2.5 px-3 align-middle text-right whitespace-nowrap">
                             <button
                               onClick={() => navigate(`/super-admin/reviews/${biz.id}`)}
                               className="inline-flex items-center gap-1 text-xs font-semibold text-teal-600 hover:text-teal-700 bg-teal-50 hover:bg-teal-100/80 px-2.5 py-1 rounded-lg transition-colors border border-teal-200/60"
@@ -331,38 +332,58 @@ export const OverviewPage: React.FC = () => {
           </div>
         </Card>
 
-        {/* Top Contributors - This Month (4 cols) */}
-        <Card className="lg:col-span-4 flex flex-col justify-between p-6">
+        {/* Top Contributors Card */}
+        <Card className="lg:col-span-5 xl:col-span-4 flex flex-col justify-between p-6 h-full">
+          {/* Header & Controls Area */}
           <div>
-            {/* Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                  <Trophy className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Top Contributors – This Month
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Admins with the most approved listings.
-                  </p>
-                </div>
+            {/* Row 1: Trophy icon and "Top Contributors" heading */}
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                <Trophy className="w-4 h-4" />
               </div>
-              <Link
-                to="/super-admin/team"
-                className="text-xs font-semibold text-teal-600 hover:text-teal-700 flex items-center gap-1 group"
-              >
-                <span>View All</span>
-                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-              </Link>
+              <h3 className="text-sm font-bold text-slate-900">
+                Top Contributors
+              </h3>
             </div>
 
-            {/* List with non-blocking loader */}
+            {/* Row 2: Subtitle */}
+            <p className="text-xs text-slate-400 mt-1 pl-[42px]">
+              Admins with the most approved listings.
+            </p>
+
+            {/* Row 3: Timeframe Selector (This Week / This Month / All Time) */}
+            <div className="mt-3.5 flex items-center p-1 bg-slate-50 border border-slate-200/60 rounded-xl">
+              {(['week', 'month', 'all'] as const).map((period) => {
+                const labels: Record<string, string> = {
+                  week: 'This Week',
+                  month: 'This Month',
+                  all: 'All Time',
+                };
+                const isActive = contributorsPeriod === period;
+                return (
+                  <button
+                    key={period}
+                    type="button"
+                    onClick={() => setContributorsPeriod(period)}
+                    className={`flex-1 py-1 px-2 text-[11px] font-semibold rounded-lg transition-all text-center ${
+                      isActive
+                        ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    {labels[period]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Content Area: Centered empty state or rankings list */}
+          <div className="flex-1 flex flex-col justify-center py-5 min-h-[180px]">
             {isContributorsLoading && topContributors.length === 0 ? (
-              <div className="divide-y divide-slate-50 mt-2">
+              <div className="divide-y divide-slate-50">
                 {Array.from({ length: 3 }).map((_, i) => (
-                  <div key={i} className="py-3.5 flex items-center justify-between">
+                  <div key={i} className="py-2.5 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <Skeleton className="w-5 h-5 rounded-full" />
                       <Skeleton className="w-7 h-7 rounded-full" />
@@ -373,45 +394,82 @@ export const OverviewPage: React.FC = () => {
                 ))}
               </div>
             ) : topContributors.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-400">
-                No contributors data available this month.
+              <div className="py-6 px-4 text-center flex flex-col items-center justify-center">
+                <div className="w-9 h-9 rounded-full bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-400 mb-2">
+                  <Trophy className="w-4 h-4 text-slate-300" />
+                </div>
+                <div className="text-xs font-bold text-slate-800">No Contributions Yet</div>
+                <p className="text-[11px] text-slate-400 max-w-xs mx-auto mt-1 leading-relaxed">
+                  Leaderboard rankings will appear once admins start getting businesses published on ZipBi.
+                </p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-50 mt-2">
+              <div className="divide-y divide-slate-50">
                 {topContributors.map((c) => {
-                  const rankColors = {
-                    1: 'bg-amber-100 text-amber-800 border-amber-300',
-                    2: 'bg-slate-200 text-slate-700 border-slate-300',
-                    3: 'bg-orange-100 text-orange-800 border-orange-300',
+                  const rankColors: Record<number, string> = {
+                    1: 'bg-amber-50 text-amber-700 border-amber-300/80 font-bold',
+                    2: 'bg-slate-100 text-slate-700 border-slate-300/80 font-bold',
+                    3: 'bg-orange-50 text-orange-700 border-orange-300/80 font-bold',
                   };
 
                   return (
-                    <div key={c.admin_id} className="py-3.5 flex items-center justify-between">
-                      <div className="flex items-center gap-3">
+                    <div
+                      key={c.admin_id}
+                      className="py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 px-2 rounded-lg transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
                         {/* Rank circle badge */}
-                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold border ${rankColors[c.rank as 1 | 2 | 3] || 'bg-slate-100 text-slate-600'}`}>
+                        <span
+                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] border shrink-0 ${
+                            rankColors[c.rank] || 'bg-slate-50 text-slate-500 border-slate-200'
+                          }`}
+                        >
                           {c.rank}
                         </span>
 
                         {/* Avatar */}
-                        <div className="w-7 h-7 rounded-full bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center text-xs font-bold">
-                          {c.admin_name[0]}
+                        <div className="w-7 h-7 rounded-full bg-teal-50 border border-teal-200/80 text-teal-700 flex items-center justify-center text-xs font-bold shrink-0 overflow-hidden">
+                          {c.avatar_url ? (
+                            <img src={c.avatar_url} alt={c.admin_name} className="w-full h-full object-cover" />
+                          ) : (
+                            c.admin_name[0]?.toUpperCase() || 'A'
+                          )}
                         </div>
 
-                        <span className="text-xs font-semibold text-slate-800">
-                          {c.admin_name}
-                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-800 truncate">
+                            {c.admin_name}
+                          </div>
+                          {c.email && (
+                            <div className="text-[10px] text-slate-400 truncate">
+                              {c.email}
+                            </div>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="text-xs font-medium text-slate-500">
-                        <span className="font-bold text-slate-900">{c.approved_count}</span>{' '}
-                        <span className="text-[11px]">approvals</span>
+                      <div className="text-right shrink-0">
+                        <span className="text-xs font-bold text-slate-900">{c.approved_count}</span>{' '}
+                        <span className="text-[11px] text-slate-400 font-normal">
+                          {c.approved_count === 1 ? 'approval' : 'approvals'}
+                        </span>
                       </div>
                     </div>
                   );
                 })}
               </div>
             )}
+          </div>
+
+          {/* Footer: View All link on the bottom-right */}
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-end">
+            <Link
+              to="/super-admin/team"
+              className="text-xs font-semibold text-teal-600 hover:text-teal-700 inline-flex items-center gap-1 group transition-colors"
+            >
+              <span>View All</span>
+              <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+            </Link>
           </div>
         </Card>
       </div>

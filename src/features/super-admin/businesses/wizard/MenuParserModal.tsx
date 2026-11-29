@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { Modal } from '@/components/shared/Modal';
 import { Button } from '@/components/shared/Button';
-import { parseMenuText, ParseResult, ParsedCategory, ParsedMenuItem } from '@/lib/utils/menuParser';
-import { AlertCircle, CheckCircle, FileText, Trash2, Plus } from 'lucide-react';
-import { Badge } from '@/components/shared/Badge';
+import { parseMenuText, ParseResult } from '@/lib/utils/menuParser';
+import { AlertCircle, Trash2 } from 'lucide-react';
 import { FoodType } from '@/types';
 
 interface MenuParserModalProps {

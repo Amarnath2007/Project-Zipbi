@@ -1,114 +1,192 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { MapPin, Lock, CheckCircle, AlertCircle, ArrowRight, ShieldCheck } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { CheckCircle, AlertCircle, ShieldCheck } from 'lucide-react';
 import { supabase, zipbiApi, setSessionUser } from '@/lib/supabase/client';
+import { useAuth } from '@/features/auth/AuthContext';
 import { Button } from '@/components/shared/Button';
 import { Card } from '@/components/shared/Card';
+import { PasswordInput } from '@/components/shared/PasswordInput';
 
 export const AcceptInvitePage: React.FC = () => {
   const navigate = useNavigate();
-  const location = useLocation();
+  const { refreshAdminSession } = useAuth();
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [userId, setUserId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(true);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [isAlreadyActive, setIsAlreadyActive] = useState(false);
 
   useEffect(() => {
+    let isMounted = true;
+
     async function handleAuthVerification() {
       try {
-        // 1. Inspect URL search params for error or code
+        // 1. Inspect URL parameters across both search and hash fragments
         const searchParams = new URLSearchParams(window.location.search);
-        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        const hash = window.location.hash.replace(/^#/, '');
+        const hashParams = new URLSearchParams(hash);
 
-        // Check for error parameters (e.g., otp_expired or access_denied)
+        // Check for error parameters returned from Supabase Auth redirect
         const errorDesc = searchParams.get('error_description') || hashParams.get('error_description');
         const errorCode = searchParams.get('error_code') || hashParams.get('error_code');
         const errParam = searchParams.get('error') || hashParams.get('error');
 
         if (errorDesc || errorCode || errParam) {
           const readableError = errorDesc?.replace(/\+/g, ' ') || 'This invitation link is invalid or has expired.';
-          setError(readableError);
-          setIsVerifying(false);
+          if (isMounted) {
+            setError(readableError);
+            setIsVerifying(false);
+          }
           return;
         }
 
-        // Check for PKCE exchange code
+        // 2. Handle OTP token_hash flow (if verifyOtp is required)
+        const tokenHash = searchParams.get('token_hash') || hashParams.get('token_hash');
+        const otpType = (searchParams.get('type') || hashParams.get('type') || 'invite') as any;
+        if (tokenHash) {
+          const { error: otpErr } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: otpType,
+          });
+          if (otpErr) {
+            console.warn('verifyOtp error:', otpErr);
+          }
+        }
+
+        // 3. Handle PKCE code flow (if code exchange needed and session not yet established)
         const code = searchParams.get('code');
         if (code) {
-          const { data: codeData, error: codeErr } = await supabase.auth.exchangeCodeForSession(code);
-          if (codeErr) {
-            console.error('Error exchanging code for session:', codeErr);
-            setError(codeErr.message);
-            setIsVerifying(false);
-            return;
-          }
-          if (codeData?.session?.user) {
-            setEmail(codeData.session.user.email || '');
-            setFullName(codeData.session.user.user_metadata?.full_name || '');
-            setUserId(codeData.session.user.id);
-            setIsVerifying(false);
-            return;
+          const { data: { session: currentSession } } = await supabase.auth.getSession();
+          if (!currentSession) {
+            const { error: codeErr } = await supabase.auth.exchangeCodeForSession(code);
+            if (codeErr) {
+              console.warn('exchangeCodeForSession warning:', codeErr);
+            }
           }
         }
 
-        // 2. Check current Supabase Auth session
-        const { data: { session }, error: sessionErr } = await supabase.auth.getSession();
-        if (sessionErr) {
-          console.error('Session error:', sessionErr);
+        // 4. Handle direct tokens in hash (#access_token=...&refresh_token=...)
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
+        if (accessToken) {
+          const { data: { session: existingSession } } = await supabase.auth.getSession();
+          if (!existingSession) {
+            const { error: setSessionErr } = await supabase.auth.setSession({
+              access_token: accessToken,
+              refresh_token: refreshToken || '',
+            });
+            if (setSessionErr) {
+              console.warn('setSession error:', setSessionErr);
+            }
+          }
         }
 
-        if (session?.user) {
-          setEmail(session.user.email || '');
-          setFullName(session.user.user_metadata?.full_name || '');
-          setUserId(session.user.id);
-          setIsVerifying(false);
-          return;
-        }
+        // Helper to evaluate session and admin profile
+        const processSessionUser = async (sessionUser: any): Promise<boolean> => {
+          if (!sessionUser) return false;
 
-        // 3. Fallback: listen for auth state changes (in case hash processing is in flight)
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-          if (session?.user) {
-            setEmail(session.user.email || '');
-            setFullName(session.user.user_metadata?.full_name || '');
-            setUserId(session.user.id);
+          const userEmail = sessionUser.email || '';
+          const userUid = sessionUser.id;
+
+          // Look up public.admins profile
+          let { data: adminRecord } = await supabase
+            .from('admins')
+            .select('*')
+            .eq('id', userUid)
+            .maybeSingle();
+
+          if (!adminRecord && userEmail) {
+            const { data: byEmail } = await supabase
+              .from('admins')
+              .select('*')
+              .ilike('email', userEmail)
+              .maybeSingle();
+
+            if (byEmail) {
+              // Ensure public.admins.id matches auth.users.id
+              await supabase
+                .from('admins')
+                .update({ id: userUid })
+                .eq('email', byEmail.email);
+              adminRecord = { ...byEmail, id: userUid };
+            }
+          }
+
+          if (isMounted) {
+            setEmail(userEmail);
+            setFullName(adminRecord?.full_name || sessionUser.user_metadata?.full_name || '');
+
+            if (adminRecord?.status === 'active') {
+              setIsAlreadyActive(true);
+              setIsVerifying(false);
+              // Cleanly sync auth session and redirect
+              if (refreshAdminSession) await refreshAdminSession();
+              setTimeout(() => {
+                if (isMounted) navigate('/admin/home', { replace: true });
+              }, 1500);
+              return true;
+            }
+
+            if (adminRecord?.status === 'deactivated') {
+              setError('This administrator account has been deactivated. Please contact your Super Admin.');
+              setIsVerifying(false);
+              return true;
+            }
+
             setIsVerifying(false);
+          }
+          return true;
+        };
+
+        // 5. Check if session is already established
+        const { data: { session: activeSession } } = await supabase.auth.getSession();
+        if (activeSession?.user) {
+          const handled = await processSessionUser(activeSession.user);
+          if (handled) return;
+        }
+
+        // 6. Asynchronous wait for onAuthStateChange (for in-flight token/code resolution)
+        const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+          if (session?.user && isMounted) {
+            await processSessionUser(session.user);
           }
         });
 
-        // Set a timeout to finish verifying if no session arrives within 3 seconds
-        const timer = setTimeout(() => {
-          setIsVerifying((prev) => {
-            if (prev) {
-              // If still no session detected, inform user
-              if (!email) {
+        // Timeout fallback: if no session detected after 3.5 seconds
+        const timeoutId = setTimeout(() => {
+          if (isMounted) {
+            setIsVerifying((prev) => {
+              if (prev) {
                 setError('No active invitation session found. Please click the invitation link received in your email.');
+                return false;
               }
               return false;
-            }
-            return false;
-          });
+            });
+          }
           subscription.unsubscribe();
-        }, 2500);
+        }, 3500);
 
         return () => {
-          clearTimeout(timer);
+          isMounted = false;
+          clearTimeout(timeoutId);
           subscription.unsubscribe();
         };
       } catch (err: any) {
-        console.error('Verification error:', err);
-        setError(err.message || 'Failed to verify invitation.');
-        setIsVerifying(false);
+        console.error('Invitation verification error:', err);
+        if (isMounted) {
+          setError(err.message || 'Failed to verify invitation.');
+          setIsVerifying(false);
+        }
       }
     }
 
     handleAuthVerification();
-  }, []);
+  }, [navigate, refreshAdminSession]);
 
   const handleActivate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,13 +198,31 @@ export const AcceptInvitePage: React.FC = () => {
       setError('Passwords do not match.');
       return;
     }
+    if (!fullName.trim()) {
+      setError('Please provide your full name.');
+      return;
+    }
 
     try {
       setIsLoading(true);
       setError(null);
 
-      // 1. Set password in Supabase Auth
-      const { data, error: authError } = await supabase.auth.updateUser({
+      // 1. Verify active session exists before proceeding
+      let { data: { session } } = await supabase.auth.getSession();
+      if (!session?.user) {
+        // Attempt token refresh if session is transient
+        const { data: refreshData } = await supabase.auth.refreshSession();
+        session = refreshData?.session || null;
+      }
+
+      if (!session?.user) {
+        throw new Error('Your invitation session has expired or is invalid. Please open the link in your invitation email again.');
+      }
+
+      const activeUserId = session.user.id;
+
+      // 2. Set password & metadata in Supabase Auth
+      const { error: authError } = await supabase.auth.updateUser({
         password,
         data: {
           full_name: fullName.trim(),
@@ -136,45 +232,53 @@ export const AcceptInvitePage: React.FC = () => {
 
       if (authError) throw authError;
 
-      const activeUserId = data.user?.id || userId;
-
-      // 2. Mark admin profile as active using secure accept_admin_invitation RPC
-      let activatedAdmin: any = null;
+      // 3. Activate administrator account via secure accept_admin_invitation RPC
+      let activationSuccess = false;
       try {
         const rpcResult = await zipbiApi.acceptAdminInvitation();
-        if (rpcResult && rpcResult.success === false) {
-          throw new Error(rpcResult.error || 'Failed to activate administrator profile.');
+        if (rpcResult && rpcResult.success !== false) {
+          activationSuccess = true;
         }
       } catch (activationErr) {
-        console.warn('RPC activation fallback attempt:', activationErr);
-        if (activeUserId) {
-          await supabase
-            .from('admins')
-            .update({
-              full_name: fullName.trim(),
-              status: 'active',
-              invitation_accepted_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', activeUserId);
+        console.warn('accept_admin_invitation RPC attempt:', activationErr);
+      }
+
+      // Fallback: direct update if RPC is pending/transitioning
+      if (!activationSuccess) {
+        const { error: updateErr } = await supabase
+          .from('admins')
+          .update({
+            full_name: fullName.trim(),
+            status: 'active',
+            invitation_accepted_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', activeUserId);
+
+        if (updateErr) {
+          console.error('Direct admin activation error:', updateErr);
+          throw new Error('Could not update admin account status. Please contact Super Admin.');
         }
       }
 
-      if (activeUserId) {
-        const { data: adminRecord } = await supabase
-          .from('admins')
-          .select('*')
-          .eq('id', activeUserId)
-          .maybeSingle();
+      // 4. Update session user in AuthContext and localStorage
+      const { data: activatedAdmin } = await supabase
+        .from('admins')
+        .select('*')
+        .eq('id', activeUserId)
+        .maybeSingle();
 
-        if (adminRecord) {
-          setSessionUser(adminRecord);
-        }
+      if (activatedAdmin) {
+        setSessionUser(activatedAdmin);
+      }
+
+      if (refreshAdminSession) {
+        await refreshAdminSession();
       }
 
       setIsSuccess(true);
 
-      // 3. Short celebration delay before navigating into Normal Admin workspace
+      // 5. Short celebration transition before navigating to Normal Admin workspace
       setTimeout(() => {
         navigate('/admin/home', { replace: true });
       }, 1200);
@@ -193,6 +297,34 @@ export const AcceptInvitePage: React.FC = () => {
         <p className="text-xs font-semibold text-slate-500 tracking-wide uppercase">
           Verifying your ZipBi invitation...
         </p>
+      </div>
+    );
+  }
+
+  if (isAlreadyActive) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+        <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
+          <div className="w-14 h-14 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 mx-auto mb-4 shadow-sm">
+            <CheckCircle className="w-7 h-7 text-teal-600" />
+          </div>
+          <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+            Account Already Active
+          </h1>
+          <p className="text-xs text-slate-500 mt-2">
+            Your invitation has already been accepted, {fullName || 'Admin'}. Loading your workspace...
+          </p>
+          <div className="mt-6">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => navigate('/admin/home', { replace: true })}
+              className="w-full text-xs"
+            >
+              Enter Admin Workspace
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -218,11 +350,13 @@ export const AcceptInvitePage: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        {/* Brand Logo Pin */}
-        <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 shadow-xs mb-3">
-          <div className="w-6 h-6 rounded-full bg-teal-700 flex items-center justify-center">
-            <div className="w-2.5 h-2.5 rounded-full bg-white" />
-          </div>
+        {/* Official Brand Logo */}
+        <div className="inline-flex items-center justify-center mb-3">
+          <img
+            src="/zipbi-icon-transparent.png"
+            alt="ZipBi Logo"
+            className="w-14 h-14 object-contain"
+          />
         </div>
 
         <h1 className="text-2xl font-black text-slate-900 tracking-tight">
@@ -258,7 +392,7 @@ export const AcceptInvitePage: React.FC = () => {
                 type="text"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. Amarnath B"
+                placeholder="e.g. Sadhana Shree A"
                 required
                 className="w-full text-xs border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10"
               />
@@ -268,13 +402,11 @@ export const AcceptInvitePage: React.FC = () => {
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 Set Account Password
               </label>
-              <input
-                type="password"
+              <PasswordInput
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Min. 6 characters"
                 required
-                className="w-full text-xs border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10"
               />
             </div>
 
@@ -282,13 +414,11 @@ export const AcceptInvitePage: React.FC = () => {
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 Confirm Password
               </label>
-              <input
-                type="password"
+              <PasswordInput
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter your password"
                 required
-                className="w-full text-xs border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10"
               />
             </div>
 
@@ -306,16 +436,25 @@ export const AcceptInvitePage: React.FC = () => {
               type="submit"
               variant="primary"
               size="lg"
-              isLoading={isLoading}
-              className="w-full justify-center bg-[#0D9488] hover:bg-[#0f766e] text-white font-bold py-3 rounded-xl mt-2 shadow-xs transition-colors"
+              className="w-full text-xs font-bold shadow-md shadow-teal-700/20"
+              disabled={isLoading || !email}
             >
-              Activate Account & Enter Workspace
+              {isLoading ? (
+                <div className="flex items-center justify-center gap-2">
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <span>Activating Profile...</span>
+                </div>
+              ) : (
+                'Activate Account & Enter Workspace'
+              )}
             </Button>
           </form>
 
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
-            <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
-            <span>Secured by Supabase Auth</span>
+          <div className="pt-2 text-center">
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
+              <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
+              Verified Invitation • ZipBi Security Framework
+            </span>
           </div>
         </Card>
       </div>

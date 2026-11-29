@@ -5,9 +5,7 @@ import {
   Edit3, 
   RotateCcw, 
   Activity, 
-  Clock, 
-  FileText,
-  Calendar
+  Clock
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { zipbiApi } from '@/lib/supabase/client';
@@ -15,7 +13,6 @@ import { queryCache } from '@/lib/cache/queryCache';
 import { ActivityLog } from '@/types';
 import { Card } from '@/components/shared/Card';
 import { Skeleton } from '@/components/shared/LoadingSkeleton';
-import { formatDateTime, formatRelativeTime } from '@/lib/utils/formatters';
 
 export const NormalAdminActivityPage: React.FC = () => {
   const { user } = useAuth();
@@ -40,7 +37,7 @@ export const NormalAdminActivityPage: React.FC = () => {
     };
 
     fetchActivity();
-  }, [user?.id]);
+  }, [user]);
 
   // Group activities by relative day: Today, Yesterday, or specific date
   const groupedActivities = React.useMemo(() => {

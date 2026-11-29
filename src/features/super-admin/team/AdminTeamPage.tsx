@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Users, 
   Trophy, 
@@ -6,13 +6,6 @@ import {
   Eye, 
   UserX, 
   UserCheck, 
-  Mail, 
-  Calendar, 
-  CheckCircle, 
-  Clock, 
-  FileText,
-  Shield,
-  ArrowRight,
   AlertCircle
 } from 'lucide-react';
 import { zipbiApi } from '@/lib/supabase/client';
@@ -47,7 +40,7 @@ export const AdminTeamPage: React.FC = () => {
   const [adminContributions, setAdminContributions] = useState<Business[]>([]);
   const [isProfileLoading, setIsProfileLoading] = useState(false);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       setIsLoading(true);
       const [adminList, lb] = await Promise.all([
@@ -61,11 +54,11 @@ export const AdminTeamPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [leaderboardPeriod]);
 
   useEffect(() => {
     fetchData();
-  }, [leaderboardPeriod]);
+  }, [fetchData]);
 
   // Live real-time & cross-tab synchronization listener
   useSyncListener(fetchData);
@@ -201,7 +194,40 @@ export const AdminTeamPage: React.FC = () => {
 
       {/* TAB 1: ADMINS LIST */}
       {activeTab === 'admins' && (
-        <Card className="p-0 overflow-hidden">
+        <div className="space-y-4">
+          {/* Role & Status Summary Badges */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="bg-white border border-slate-200/80 rounded-xl px-3 py-2 flex items-center gap-2">
+              <span className="text-slate-500 font-medium">Active Normal Admins:</span>
+              <span className="font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-lg border border-teal-200">
+                {admins.filter((a) => a.role === 'ADMIN' && a.status === 'active').length}
+              </span>
+            </div>
+            <div className="bg-white border border-slate-200/80 rounded-xl px-3 py-2 flex items-center gap-2">
+              <span className="text-slate-500 font-medium">Active Super Admins:</span>
+              <span className="font-bold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-200">
+                {admins.filter((a) => a.role === 'SUPER_ADMIN' && a.status === 'active').length}
+              </span>
+            </div>
+            {admins.some((a) => a.status === 'pending') && (
+              <div className="bg-white border border-slate-200/80 rounded-xl px-3 py-2 flex items-center gap-2">
+                <span className="text-slate-500 font-medium">Pending Invitations:</span>
+                <span className="font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200">
+                  {admins.filter((a) => a.status === 'pending').length}
+                </span>
+              </div>
+            )}
+            {admins.some((a) => a.status === 'deactivated' || a.status === 'inactive' || a.status === 'suspended') && (
+              <div className="bg-white border border-slate-200/80 rounded-xl px-3 py-2 flex items-center gap-2">
+                <span className="text-slate-500 font-medium">Deactivated:</span>
+                <span className="font-bold text-rose-800 bg-rose-50 px-2 py-0.5 rounded-lg border border-rose-200">
+                  {admins.filter((a) => a.status === 'deactivated' || a.status === 'inactive' || a.status === 'suspended').length}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <Card className="p-0 overflow-hidden">
           {isLoading ? (
             <TableSkeleton rows={6} />
           ) : (
@@ -318,6 +344,7 @@ export const AdminTeamPage: React.FC = () => {
             </div>
           )}
         </Card>
+      </div>
       )}
 
       {/* TAB 2: LEADERBOARD */}
@@ -361,7 +388,17 @@ export const AdminTeamPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {leaderboard.map((c) => {
+                  {leaderboard.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="py-12 px-6 text-center">
+                        <div className="text-xs font-bold text-slate-800">No Contributions Yet</div>
+                        <p className="text-[11px] text-slate-500 mt-1 max-w-sm mx-auto">
+                          Leaderboard rankings will appear once admins start getting businesses published on ZipBi.
+                        </p>
+                      </td>
+                    </tr>
+                  ) : (
+                    leaderboard.map((c) => {
                     const rankStyles = {
                       1: 'bg-amber-100 text-amber-800 border-amber-300 font-bold',
                       2: 'bg-slate-200 text-slate-700 border-slate-300 font-bold',
@@ -394,8 +431,9 @@ export const AdminTeamPage: React.FC = () => {
                         </td>
                       </tr>
                     );
-                  })}
-                </tbody>
+                  })
+                )}
+              </tbody>
               </table>
             </div>
           </Card>

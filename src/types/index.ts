@@ -164,6 +164,8 @@ export interface DashboardMetrics {
   pending_reviews: number;
   active_admins: number;
   active_admins_trend: string;
+  active_normal_admins?: number;
+  active_super_admins?: number;
   status_breakdown: {
     published: number;
     submitted: number;
@@ -205,6 +207,6 @@ export interface NormalAdminMetrics {
   published: number;
   under_review: number;
   drafts: number;
-  monthly_position: number;
+  monthly_position: number | null;
   total_published_all_time: number;
 }

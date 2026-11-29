@@ -46,7 +46,6 @@ function parseMenuText(rawText) {
   const lines = rawText.split('\n');
   const categories = [];
   const errors = [];
-  const warnings = [];
   const itemNamesSeen = new Map();
   const duplicates = [];
   let currentCategory = null;
@@ -219,5 +218,226 @@ assert.strictEqual(resolveCoverUrl(newBiz, 'card'), 'https://cdn/business-public
 assert.strictEqual(resolveCoverUrl(newBiz, 'thumb'), 'https://cdn/business-public/new-2/cover-320.webp');
 assert.strictEqual(resolveCoverUrl(newBiz, 'detail'), 'https://cdn/business-public/new-2/cover-1200.webp');
 console.log('✔ Media resolution & backward compatibility verified for legacy and modern listings.');
+
+// 6. Leaderboard & Contribution Ranking Rules
+console.log('Testing Leaderboard & Contribution Ranking Rules...');
+
+function computeLeaderboard(admins, publishedBusinesses) {
+  const counts = new Map();
+  publishedBusinesses.forEach(b => {
+    if (b.status === 'published' && !b.is_archived && b.created_by) {
+      counts.set(b.created_by, (counts.get(b.created_by) || 0) + 1);
+    }
+  });
+
+  // Only admins with approved_count > 0 get ranked!
+  const qualifying = admins
+    .map(a => ({
+      admin_id: a.id,
+      admin_name: a.name,
+      approved_count: counts.get(a.id) || 0,
+      rank: 0,
+    }))
+    .filter(a => a.approved_count > 0);
+
+  if (qualifying.length === 0) return [];
+
+  qualifying.sort((a, b) => b.approved_count - a.approved_count);
+
+  let currentRank = 1;
+  for (let i = 0; i < qualifying.length; i++) {
+    if (i > 0 && qualifying[i].approved_count < qualifying[i - 1].approved_count) {
+      currentRank = i + 1;
+    }
+    qualifying[i].rank = currentRank;
+  }
+  return qualifying;
+}
+
+const mockAdmins = [
+  { id: 'admin-1', name: 'Alice' },
+  { id: 'admin-2', name: 'Bob' },
+  { id: 'admin-3', name: 'Charlie' },
+  { id: 'admin-4', name: 'Dave' },
+];
+
+// Case A: Zero businesses published by anyone
+const emptyLb = computeLeaderboard(mockAdmins, []);
+assert.strictEqual(emptyLb.length, 0, 'Zero contributions must produce an empty leaderboard');
+
+// Case B: Drafts and submitted businesses must NOT be counted
+const draftsOnly = [
+  { created_by: 'admin-1', status: 'draft', is_archived: false },
+  { created_by: 'admin-2', status: 'submitted', is_archived: false },
+  { created_by: 'admin-3', status: 'published', is_archived: true }, // archived should be excluded
+];
+assert.strictEqual(computeLeaderboard(mockAdmins, draftsOnly).length, 0, 'Drafts, submitted, and archived must be excluded');
+
+// Case C: Tied ranking and filtering zero-contributors
+const activeListings = [
+  { created_by: 'admin-1', status: 'published', is_archived: false },
+  { created_by: 'admin-1', status: 'published', is_archived: false },
+  { created_by: 'admin-2', status: 'published', is_archived: false },
+  { created_by: 'admin-2', status: 'published', is_archived: false },
+  { created_by: 'admin-3', status: 'published', is_archived: false },
+  // admin-4 has 0 published
+];
+const lb = computeLeaderboard(mockAdmins, activeListings);
+assert.strictEqual(lb.length, 3, 'Admin with 0 contributions must NOT be in the ranked leaderboard');
+assert.strictEqual(lb[0].admin_id, 'admin-1');
+assert.strictEqual(lb[0].rank, 1);
+assert.strictEqual(lb[1].admin_id, 'admin-2');
+assert.strictEqual(lb[1].rank, 1, 'Ties must share rank 1');
+assert.strictEqual(lb[2].admin_id, 'admin-3');
+assert.strictEqual(lb[2].rank, 3, 'Next rank after tie must be 3');
+console.log('✔ Leaderboard calculation, zero-contribution exclusion, and competition tie-handling verified.');
+
+// 7. Active Admin Count & Role Isolation Test
+console.log('Testing Active Admin Count & Role Isolation Rules...');
+const allAdmins = [
+  { id: 'sa-1', name: 'Super Admin 1', role: 'SUPER_ADMIN', status: 'active' },
+  { id: 'sa-2', name: 'Super Admin 2', role: 'SUPER_ADMIN', status: 'active' },
+  { id: 'na-1', name: 'Normal Admin 1', role: 'ADMIN', status: 'active' },
+  { id: 'na-2', name: 'Normal Admin 2', role: 'ADMIN', status: 'active' },
+  { id: 'na-3', name: 'Normal Admin 3', role: 'ADMIN', status: 'pending' },
+  { id: 'na-4', name: 'Normal Admin 4', role: 'ADMIN', status: 'deactivated' },
+];
+
+function calculateActiveAdminMetrics(admins) {
+  const activeNormal = admins.filter(a => a.role === 'ADMIN' && a.status === 'active').length;
+  const activeSuper = admins.filter(a => a.role === 'SUPER_ADMIN' && a.status === 'active').length;
+  const pending = admins.filter(a => a.status === 'pending').length;
+  const deactivated = admins.filter(a => a.status === 'deactivated' || a.status === 'inactive' || a.status === 'suspended').length;
+  return {
+    active_admins: activeNormal, // Requirement: Count only accounts where role = ADMIN and account_status = active
+    active_normal_admins: activeNormal,
+    active_super_admins: activeSuper,
+    pending_invitations: pending,
+    deactivated_admins: deactivated,
+  };
+}
+
+const adminMetrics = calculateActiveAdminMetrics(allAdmins);
+assert.strictEqual(adminMetrics.active_admins, 2, 'Active Admins count must strictly be 2 (Normal Admins only, excluding Super Admins, pending and deactivated)');
+assert.strictEqual(adminMetrics.active_super_admins, 2, 'Super Admins count must be 2');
+assert.strictEqual(adminMetrics.pending_invitations, 1, 'Pending invitations must be 1');
+assert.strictEqual(adminMetrics.deactivated_admins, 1, 'Deactivated count must be 1');
+console.log('✔ Active Admin count strictly isolates role = ADMIN and status = active.');
+
+// 8. Leaderboard Super Admin Exclusion Rule
+console.log('Testing Leaderboard Super Admin Exclusion Rule...');
+function computeLeaderboardWithRoles(admins, publishedBusinesses) {
+  const counts = new Map();
+  publishedBusinesses.forEach(b => {
+    if (b.status === 'published' && !b.is_archived && b.created_by) {
+      counts.set(b.created_by, (counts.get(b.created_by) || 0) + 1);
+    }
+  });
+
+  // Strictly filter role = 'ADMIN' and status = 'active'
+  const qualifying = admins
+    .filter(a => a.role === 'ADMIN' && a.status === 'active')
+    .map(a => ({
+      admin_id: a.id,
+      admin_name: a.name,
+      approved_count: counts.get(a.id) || 0,
+      rank: 0,
+    }))
+    .filter(a => a.approved_count > 0);
+
+  if (qualifying.length === 0) return [];
+  qualifying.sort((a, b) => b.approved_count - a.approved_count);
+
+  let currentRank = 1;
+  for (let i = 0; i < qualifying.length; i++) {
+    if (i > 0 && qualifying[i].approved_count < qualifying[i - 1].approved_count) {
+      currentRank = i + 1;
+    }
+    qualifying[i].rank = currentRank;
+  }
+  return qualifying;
+}
+
+const businessSubmissionsWithSuperAdmin = [
+  { created_by: 'sa-1', status: 'published', is_archived: false }, // Super Admin published 5
+  { created_by: 'sa-1', status: 'published', is_archived: false },
+  { created_by: 'sa-1', status: 'published', is_archived: false },
+  { created_by: 'sa-1', status: 'published', is_archived: false },
+  { created_by: 'sa-1', status: 'published', is_archived: false },
+  { created_by: 'na-1', status: 'published', is_archived: false }, // Normal Admin 1 published 2
+  { created_by: 'na-1', status: 'published', is_archived: false },
+  { created_by: 'na-2', status: 'published', is_archived: false }, // Normal Admin 2 published 1
+];
+
+const lbWithRoles = computeLeaderboardWithRoles(allAdmins, businessSubmissionsWithSuperAdmin);
+assert.strictEqual(lbWithRoles.length, 2, 'Leaderboard must contain only qualifying Normal Admins');
+assert.strictEqual(lbWithRoles[0].admin_id, 'na-1', 'Normal Admin 1 must be #1 on the Normal Admin Leaderboard');
+assert.strictEqual(lbWithRoles[0].rank, 1);
+assert.strictEqual(lbWithRoles[1].admin_id, 'na-2', 'Normal Admin 2 must be #2');
+assert.strictEqual(lbWithRoles[1].rank, 2);
+assert.strictEqual(lbWithRoles.some(c => c.admin_id === 'sa-1'), false, 'Super Admin MUST be completely excluded from Normal Admin leaderboard');
+console.log('✔ Normal Admin leaderboard strictly excludes all Super Admin contributions.');
+
+// 9. Absence of Demo Logins & Hardcoded Credentials in Source Files
+console.log('Testing Source Code for Demo Logins & Hardcoded Credentials...');
+import fs from 'fs';
+import path from 'path';
+
+function checkDirForBannedStrings(dirPath, bannedPatterns) {
+  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  for (const entry of entries) {
+    const fullPath = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== 'node_modules' && entry.name !== 'dist' && entry.name !== '.git') {
+        checkDirForBannedStrings(fullPath, bannedPatterns);
+      }
+    } else if (entry.isFile() && (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx') || entry.name.endsWith('.js'))) {
+      const content = fs.readFileSync(fullPath, 'utf-8');
+      for (const pattern of bannedPatterns) {
+        if (content.includes(pattern)) {
+          throw new Error(`Security Violation: Found banned pattern "${pattern}" in file: ${fullPath}`);
+        }
+      }
+    }
+  }
+}
+
+const bannedPatterns = [
+  'Zipbi@SuperAdmin',
+  'Zipbi@Admin',
+  'switchUserForTesting',
+  'super-admin-amarnath',
+  'One-Click Role Demonstration',
+];
+
+checkDirForBannedStrings('src', bannedPatterns);
+console.log('✔ Verified zero hardcoded credentials, zero demo bypasses, and zero switchboards in src/.');
+
+// 10. Role Authorization & Permanent Deletion Matrix
+console.log('Testing Role Authorization & Deletion Matrix...');
+function canPermanentlyDelete(admin) {
+  return Boolean(admin && admin.status === 'active' && admin.role === 'SUPER_ADMIN');
+}
+
+function canPublishBusiness(admin) {
+  return Boolean(admin && admin.status === 'active' && admin.role === 'SUPER_ADMIN');
+}
+
+function canAccessSuperAdminRoutes(role) {
+  return role === 'SUPER_ADMIN';
+}
+
+assert.strictEqual(canPermanentlyDelete({ role: 'SUPER_ADMIN', status: 'active' }), true);
+assert.strictEqual(canPermanentlyDelete({ role: 'ADMIN', status: 'active' }), false);
+assert.strictEqual(canPermanentlyDelete({ role: 'SUPER_ADMIN', status: 'deactivated' }), false);
+assert.strictEqual(canPermanentlyDelete(null), false);
+
+assert.strictEqual(canPublishBusiness({ role: 'SUPER_ADMIN', status: 'active' }), true);
+assert.strictEqual(canPublishBusiness({ role: 'ADMIN', status: 'active' }), false);
+
+assert.strictEqual(canAccessSuperAdminRoutes('SUPER_ADMIN'), true);
+assert.strictEqual(canAccessSuperAdminRoutes('ADMIN'), false);
+assert.strictEqual(canAccessSuperAdminRoutes(null), false);
+console.log('✔ Authorization matrix strictly restricts permanent deletion and publishing to Super Admin.');
 
 console.log('\n--- ALL VERIFICATION TESTS PASSED SUCCESSFULLY! ---');

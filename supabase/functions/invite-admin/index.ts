@@ -64,12 +64,21 @@ serve(async (req) => {
         return new Response(JSON.stringify({ error: 'Invalid user token' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
       }
 
-      const isOwnerEmail = authUser.email?.toLowerCase().includes('amarnath') || 
-                           authUser.email?.toLowerCase().includes('super') ||
-                           authUser.user_metadata?.role === 'SUPER_ADMIN'
+      const SUPER_ADMIN_EMAILS = [
+        'zipbi.official@gmail.com',
+        'averen.tech@gmail.com',
+        'amarnath@zipbi.in'
+      ]
+
+      const isOwnerEmail = SUPER_ADMIN_EMAILS.includes(authUser.email?.toLowerCase() || '') ||
+                           authUser.app_metadata?.role === 'SUPER_ADMIN'
 
       const assignedRole = isOwnerEmail ? 'SUPER_ADMIN' : 'ADMIN'
-      const assignedName = authUser.user_metadata?.full_name || (assignedRole === 'SUPER_ADMIN' ? 'Amarnath B' : 'Admin User')
+      const assignedName = (assignedRole === 'SUPER_ADMIN' && authUser.email?.toLowerCase().includes('averen'))
+        ? 'Averen Tech'
+        : (assignedRole === 'SUPER_ADMIN' && authUser.email?.toLowerCase().includes('zipbi'))
+        ? 'ZipBi Official'
+        : authUser.user_metadata?.full_name || (assignedRole === 'SUPER_ADMIN' ? 'Amarnath B' : 'Admin User')
 
       const { data: syncedAdmin, error: syncErr } = await supabaseAdmin
         .from('admins')
@@ -123,17 +132,22 @@ serve(async (req) => {
 
     // Self-healing: if caller is the authenticated Super Admin, ensure profile exists in public.admins
     if (!callerAdmin) {
-      const isSuperAdminEmail = user.email?.toLowerCase().includes('amarnath') || 
-                                user.email?.toLowerCase().includes('super') ||
-                                user.user_metadata?.role === 'SUPER_ADMIN';
+      const isSuperAdminEmail = SUPER_ADMIN_EMAILS.includes(user.email?.toLowerCase() || '') ||
+                                user.app_metadata?.role === 'SUPER_ADMIN';
 
       if (isSuperAdminEmail) {
+        const adminName = user.email?.toLowerCase().includes('averen')
+          ? 'Averen Tech'
+          : user.email?.toLowerCase().includes('zipbi')
+          ? 'ZipBi Official'
+          : user.user_metadata?.full_name || 'Amarnath B';
+
         const { data: healedAdmin } = await supabaseAdmin
           .from('admins')
           .upsert({
             id: user.id,
             email: user.email,
-            full_name: user.user_metadata?.full_name || 'Amarnath B',
+            full_name: adminName,
             role: 'SUPER_ADMIN',
             status: 'active',
             updated_at: new Date().toISOString(),
@@ -265,7 +279,9 @@ serve(async (req) => {
       // Clean up stale unconfirmed auth user if needed to allow fresh invite
       try {
         await supabaseAdmin.auth.admin.deleteUser(existingAdmin.id)
-      } catch (_) {}
+      } catch {
+        // Ignore if user does not exist
+      }
 
       // Re-invoke Supabase Auth inviteUserByEmail (dispatches email via configured Gmail SMTP)
       const { data: resendData, error: resendError } = await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
@@ -284,7 +300,9 @@ serve(async (req) => {
           if (stale && !stale.email_confirmed_at) {
             await supabaseAdmin.auth.admin.deleteUser(stale.id)
           }
-        } catch (_) {}
+        } catch {
+          // Ignore rollback failure
+        }
 
         const errCode = (resendError as any)?.code || (resendError as any)?.status || 'SMTP_ERROR'
         return new Response(
@@ -399,7 +417,9 @@ serve(async (req) => {
     } else if (existingAdmin?.status === 'pending') {
       try {
         await supabaseAdmin.auth.admin.deleteUser(existingAdmin.id)
-      } catch (_) {}
+      } catch {
+        // Ignore if user does not exist
+      }
     }
 
     // 4. Call Supabase Auth Admin API inviteUserByEmail
@@ -479,7 +499,9 @@ serve(async (req) => {
     if (dbError) {
       try {
         await supabaseAdmin.auth.admin.deleteUser(invitedUserId)
-      } catch (_) {}
+      } catch {
+        // Ignore rollback failure
+      }
 
       return new Response(
         JSON.stringify({ error: `Failed to create admin profile: ${dbError.message}` }),

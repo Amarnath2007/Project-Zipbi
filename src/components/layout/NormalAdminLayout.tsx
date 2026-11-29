@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { 
   Home, 
@@ -7,13 +7,8 @@ import {
   User, 
   Bell, 
   ExternalLink, 
-  LogOut, 
-  Check, 
-  Plus,
-  Sparkles,
-  MapPin,
-  X,
-  ChevronRight
+  LogOut,
+  X
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { zipbiApi } from '@/lib/supabase/client';
@@ -31,7 +26,7 @@ export const NormalAdminLayout: React.FC = () => {
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
     if (!user) return;
     try {
       const [count, list] = await Promise.all([
@@ -43,13 +38,13 @@ export const NormalAdminLayout: React.FC = () => {
     } catch (e) {
       console.error(e);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
     fetchNotifications();
     const interval = setInterval(fetchNotifications, 30000);
     return () => clearInterval(interval);
-  }, [user?.id]);
+  }, [fetchNotifications]);
 
   const handleLogout = async () => {
     await logout();
@@ -90,9 +85,11 @@ export const NormalAdminLayout: React.FC = () => {
           {/* Brand Header */}
           <div className="p-6 pb-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center text-teal-400 shadow-inner">
-                <MapPin className="w-5 h-5 fill-teal-400/20" />
-              </div>
+              <img
+                src="/zipbi-icon-transparent.png"
+                alt="ZipBi Logo"
+                className="w-9 h-9 object-contain shrink-0"
+              />
               <div>
                 <h1 className="font-extrabold text-base tracking-tight text-white flex items-center gap-1.5">
                   ZipBi
@@ -188,11 +185,13 @@ export const NormalAdminLayout: React.FC = () => {
           {/* Logo */}
           <div 
             onClick={() => navigate('/admin/home')}
-            className="flex items-center gap-2 cursor-pointer select-none"
+            className="flex items-center gap-2.5 cursor-pointer select-none"
           >
-            <div className="w-8 h-8 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 shadow-xs">
-              <MapPin className="w-4 h-4 fill-teal-600/20" />
-            </div>
+            <img
+              src="/zipbi-icon-transparent.png"
+              alt="ZipBi Logo"
+              className="w-8 h-8 object-contain shrink-0"
+            />
             <span className="font-extrabold text-lg text-slate-900 tracking-tight">
               ZipBi
             </span>

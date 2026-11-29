@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Store, MapPin, Search, ArrowLeft, ShieldCheck, ExternalLink, FileText, Clock } from 'lucide-react';
+import { MapPin, Search, ArrowLeft, ShieldCheck, ExternalLink, FileText, Clock } from 'lucide-react';
 import { zipbiApi } from '@/lib/supabase/client';
 import { Business } from '@/types';
 import { Card } from '@/components/shared/Card';
-import { Badge } from '@/components/shared/Badge';
 import { formatPriceLevel, getDisplayTimings } from '@/lib/utils/formatters';
 import { getBusinessCoverUrl, getBusinessCoverSrcSet, getBusinessMenuPdfUrl } from '@/lib/utils/mediaUrl';
+import { PREDEFINED_COIMBATORE_LOCALITIES } from '@/constants';
 
 export const PublicDirectoryPage: React.FC = () => {
   const [businesses, setBusinesses] = useState<Business[]>([]);
@@ -35,20 +35,9 @@ export const PublicDirectoryPage: React.FC = () => {
     return b.name.toLowerCase().includes(q) || b.locality.toLowerCase().includes(q) || b.category.toLowerCase().includes(q);
   });
 
-  const baseLocalities = [
-    'All Localities',
-    'RS Puram',
-    'Gandhipuram',
-    'Peelamedu',
-    'Race Course',
-    'Saibaba Colony',
-    'Ramanathapuram',
-    'Saravanampatti',
-  ];
-
   const localities = useMemo(() => {
     const customLocalities = Array.from(new Set(businesses.map(b => b.locality).filter(Boolean)));
-    const all = new Set([...baseLocalities, ...customLocalities]);
+    const all = new Set(['All Localities', ...PREDEFINED_COIMBATORE_LOCALITIES, ...customLocalities]);
     return Array.from(all);
   }, [businesses]);
 
@@ -58,11 +47,11 @@ export const PublicDirectoryPage: React.FC = () => {
       <header className="bg-white border-b border-slate-200/80 sticky top-0 z-20">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-teal-500/20 border border-teal-500/40 flex items-center justify-center">
-              <div className="w-4 h-4 rounded-full bg-teal-600 flex items-center justify-center">
-                <div className="w-1.5 h-1.5 rounded-full bg-white" />
-              </div>
-            </div>
+            <img
+              src="/zipbi-icon-transparent.png"
+              alt="ZipBi Logo"
+              className="w-8 h-8 object-contain shrink-0"
+            />
             <div>
               <span className="text-lg font-bold text-slate-900 tracking-tight">ZipBi</span>
               <span className="text-[11px] text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full font-semibold ml-2 border border-teal-200">

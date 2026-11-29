@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { 
   Plus, 
@@ -12,8 +12,6 @@ import {
   HelpCircle, 
   MapPin, 
   ArrowRight,
-  Store,
-  Sparkles,
   AlertTriangle,
   X
 } from 'lucide-react';
@@ -25,8 +23,6 @@ import { Business, NormalAdminMetrics, TopContributor } from '@/types';
 import { Card } from '@/components/shared/Card';
 import { Button } from '@/components/shared/Button';
 import { Badge } from '@/components/shared/Badge';
-import { Skeleton } from '@/components/shared/LoadingSkeleton';
-import { formatRelativeTime, formatDate } from '@/lib/utils/formatters';
 
 export const NormalAdminHomePage: React.FC = () => {
   const { user } = useAuth();
@@ -50,14 +46,13 @@ export const NormalAdminHomePage: React.FC = () => {
   );
   const [reverificationItems, setReverificationItems] = useState<Business[]>([]);
 
-  const [isLoading, setIsLoading] = useState(!metrics.published && drafts.length === 0);
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
   const [leaderboardPeriod, setLeaderboardPeriod] = useState<'week' | 'month' | 'all'>('month');
   const [leaderboard, setLeaderboard] = useState<TopContributor[]>([]);
   const [isLeaderboardLoading, setIsLeaderboardLoading] = useState(false);
   const [isGuidelinesOpen, setIsGuidelinesOpen] = useState(false);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (!user) return;
     try {
       const [m, d, rec, allBiz] = await Promise.all([
@@ -72,14 +67,12 @@ export const NormalAdminHomePage: React.FC = () => {
       setReverificationItems(allBiz.filter(b => Boolean(b.reverification_required)));
     } catch (e) {
       console.error(e);
-    } finally {
-      setIsLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
     loadData();
-  }, [user?.id]);
+  }, [loadData]);
 
   // Live real-time & cross-tab synchronization listener
   useSyncListener(loadData);
@@ -141,12 +134,11 @@ export const NormalAdminHomePage: React.FC = () => {
       {/* 1. WELCOME HEADER                                                        */}
       {/* ========================================================================= */}
       <div>
-        <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-          <span>Welcome back, {user?.full_name?.split(' ')[0] || 'Admin'}!</span>
-          <span className="text-xl">👋</span>
+        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+          Welcome back, {user?.full_name?.split(' ')[0] || 'Admin'}
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-          Help more local cafés get discovered on ZipBi.
+          Manage listings, track reviews, and contribute verified businesses in Coimbatore.
         </p>
       </div>
 
@@ -198,51 +190,60 @@ export const NormalAdminHomePage: React.FC = () => {
       {/* ========================================================================= */}
       <div className="hidden md:grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Hero Box (8 cols) */}
-        <div className="lg:col-span-8 bg-gradient-to-br from-teal-50/70 via-teal-50/30 to-emerald-50/40 rounded-2xl border border-teal-100 p-6 flex items-center justify-between shadow-xs">
-          <div className="space-y-3 max-w-md">
-            <h2 className="text-base font-extrabold text-slate-900 tracking-tight">
-              Add a new business
+        <div className="lg:col-span-8 bg-gradient-to-br from-slate-50 via-teal-50/20 to-teal-50/40 rounded-2xl border border-slate-200/80 p-6 flex flex-col justify-between shadow-xs">
+          <div className="space-y-2 max-w-lg">
+            <h2 className="text-base font-bold text-slate-900 tracking-tight">
+              Add a New Business
             </h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Found a great café or restaurant? Add it to ZipBi and help it get discovered by more people in Coimbatore.
+              Add local cafes, bakeries, or restaurants to ZipBi. Submit detailed profiles for review to help them get discovered in Coimbatore.
             </p>
+          </div>
+          <div className="pt-4">
             <Button
               onClick={() => navigate('/admin/businesses/new')}
               variant="primary"
               size="md"
               icon={<Plus className="w-4 h-4" />}
-              className="bg-[#0D9488] hover:bg-[#0f766e] text-white font-bold rounded-xl"
+              className="bg-[#0D9488] hover:bg-[#0f766e] text-white font-semibold rounded-xl"
             >
               Add New Business
             </Button>
-          </div>
-
-          <div className="hidden sm:flex items-center justify-center p-3">
-            <div className="w-24 h-24 rounded-2xl bg-white border border-teal-100 shadow-sm flex items-center justify-center text-teal-600">
-              <Store className="w-12 h-12 stroke-[1.5]" />
-            </div>
           </div>
         </div>
 
         {/* Right Rail: Contribution Position & Quick Actions (4 cols) */}
         <div className="lg:col-span-4 space-y-4">
           {/* Contribution Card */}
-          <Card className="p-4 bg-white border border-slate-200/80 shadow-xs">
-            <div className="flex items-center gap-2 mb-2">
-              <Trophy className="w-4 h-4 text-amber-500" />
-              <h3 className="text-xs font-bold text-slate-900">Your Contribution</h3>
-            </div>
-            <p className="text-[11px] text-slate-500">
-              You have helped ZipBi publish <span className="font-bold text-slate-800">{metrics.published}</span> local businesses.
-            </p>
-
-            <div className="mt-3 p-2.5 rounded-xl bg-teal-50/60 border border-teal-100 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] text-teal-700 font-semibold block">Your monthly position</span>
-                <span className="text-lg font-black text-teal-900">#{metrics.monthly_position}</span>
+          <Card className="p-4 bg-white border border-slate-200/80 shadow-xs flex flex-col justify-between">
+            <div>
+              <div className="flex items-center gap-2 mb-1.5">
+                <Trophy className="w-4 h-4 text-teal-600" />
+                <h3 className="text-xs font-bold text-slate-900">Your Contribution</h3>
               </div>
-              <TrendingUp className="w-5 h-5 text-teal-600" />
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                {metrics.published > 0
+                  ? `You have contributed ${metrics.published} published ${metrics.published === 1 ? 'business' : 'businesses'} on ZipBi.`
+                  : 'No published contributions yet on ZipBi.'}
+              </p>
             </div>
+
+            {metrics.monthly_position ? (
+              <div className="mt-3 p-2.5 rounded-xl bg-teal-50/70 border border-teal-100 flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] text-teal-700 font-semibold block uppercase tracking-wider">Monthly Position</span>
+                  <span className="text-lg font-bold text-teal-900">#{metrics.monthly_position}</span>
+                </div>
+                <TrendingUp className="w-4 h-4 text-teal-600" />
+              </div>
+            ) : (
+              <div className="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-xs font-bold text-slate-800 block">Not Ranked Yet</span>
+                <span className="text-[11px] text-slate-500 block mt-0.5">
+                  Your ranking will appear once your first business is published.
+                </span>
+              </div>
+            )}
 
             <button
               onClick={() => setIsLeaderboardOpen(true)}
@@ -256,7 +257,7 @@ export const NormalAdminHomePage: React.FC = () => {
       </div>
 
       {/* ========================================================================= */}
-      {/* 4. MY CONTRIBUTIONS STATS ROW (3 Compact Cards matching mockups)          */}
+      {/* 4. MY CONTRIBUTIONS STATS ROW (3 Clean Metric Cards)                      */}
       {/* ========================================================================= */}
       <div>
         <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3">
@@ -264,39 +265,39 @@ export const NormalAdminHomePage: React.FC = () => {
         </h2>
         <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
           {/* Card 1: Published */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-3 sm:p-4 shadow-xs flex flex-col items-center text-center">
-            <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mb-1.5 border border-emerald-200/60">
-              <CheckCircle className="w-4 h-4" />
+          <div className="bg-white rounded-xl border border-slate-200/80 p-3.5 sm:p-4 shadow-xs">
+            <div className="flex items-center justify-between text-slate-500 mb-1">
+              <span className="text-xs font-medium text-slate-600">Published</span>
+              <CheckCircle className="w-4 h-4 text-emerald-600" />
             </div>
-            <span className="text-lg sm:text-2xl font-black text-slate-900">
+            <div className="text-xl sm:text-2xl font-bold text-slate-900">
               {metrics.published}
-            </span>
-            <span className="text-[11px] font-semibold text-slate-600">Published</span>
-            <span className="text-[9px] text-slate-400 hidden sm:block">Live on ZipBi</span>
+            </div>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">Live in directory</span>
           </div>
 
           {/* Card 2: Under Review */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-3 sm:p-4 shadow-xs flex flex-col items-center text-center">
-            <div className="w-8 h-8 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mb-1.5 border border-amber-200/60">
-              <Clock className="w-4 h-4" />
+          <div className="bg-white rounded-xl border border-slate-200/80 p-3.5 sm:p-4 shadow-xs">
+            <div className="flex items-center justify-between text-slate-500 mb-1">
+              <span className="text-xs font-medium text-slate-600">Under Review</span>
+              <Clock className="w-4 h-4 text-amber-600" />
             </div>
-            <span className="text-lg sm:text-2xl font-black text-slate-900">
+            <div className="text-xl sm:text-2xl font-bold text-slate-900">
               {metrics.under_review}
-            </span>
-            <span className="text-[11px] font-semibold text-slate-600">Under Review</span>
-            <span className="text-[9px] text-slate-400 hidden sm:block">Awaiting approval</span>
+            </div>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">Awaiting approval</span>
           </div>
 
           {/* Card 3: Drafts */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-3 sm:p-4 shadow-xs flex flex-col items-center text-center">
-            <div className="w-8 h-8 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center mb-1.5 border border-purple-200/60">
-              <FileText className="w-4 h-4" />
+          <div className="bg-white rounded-xl border border-slate-200/80 p-3.5 sm:p-4 shadow-xs">
+            <div className="flex items-center justify-between text-slate-500 mb-1">
+              <span className="text-xs font-medium text-slate-600">Drafts</span>
+              <FileText className="w-4 h-4 text-slate-400" />
             </div>
-            <span className="text-lg sm:text-2xl font-black text-slate-900">
+            <div className="text-xl sm:text-2xl font-bold text-slate-900">
               {metrics.drafts}
-            </span>
-            <span className="text-[11px] font-semibold text-slate-600">Drafts</span>
-            <span className="text-[9px] text-slate-400 hidden sm:block">In progress</span>
+            </div>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">In progress</span>
           </div>
         </div>
       </div>
@@ -503,7 +504,12 @@ export const NormalAdminHomePage: React.FC = () => {
               {isLeaderboardLoading ? (
                 <div className="py-8 text-center text-xs text-slate-400">Loading rankings...</div>
               ) : leaderboard.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400">No approved listings recorded for this period.</div>
+                <div className="py-10 px-4 text-center space-y-1">
+                  <div className="text-xs font-bold text-slate-800">No Contributions Yet</div>
+                  <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
+                    Leaderboard rankings will appear once admins start getting businesses published on ZipBi.
+                  </p>
+                </div>
               ) : (
                 leaderboard.map((c) => (
                   <div key={c.admin_id} className="py-3 flex items-center justify-between text-xs">

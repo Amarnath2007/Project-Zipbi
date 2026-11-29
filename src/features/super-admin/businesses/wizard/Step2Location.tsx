@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MapPin, ExternalLink, Compass, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Compass, CheckCircle2, AlertCircle } from 'lucide-react';
 import { LocationPickerMap } from '@/components/map/LocationPickerMap';
 import { Button } from '@/components/shared/Button';
 import { SearchableLocalityCombobox } from '@/components/shared/SearchableLocalityCombobox';

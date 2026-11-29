@@ -1,7 +1,7 @@
 import React from 'react';
 import { Modal } from './Modal';
 import { Button } from './Button';
-import { AlertCircle, CheckCircle2, HelpCircle, Archive, RotateCcw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, HelpCircle, Archive } from 'lucide-react';
 
 interface ConfirmDialogProps {
   isOpen: boolean;

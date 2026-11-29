@@ -34,7 +34,7 @@ export function isValidGoogleMapsUrl(url: string): boolean {
       }
       return pathname.includes('/maps') || parsed.searchParams.has('q');
     }
-  } catch (_) {
+  } catch {
     // If string doesn't parse directly with URL, check regex for maps.app.goo.gl
     if (/^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|www\.google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)/i.test(clean)) {
       return true;

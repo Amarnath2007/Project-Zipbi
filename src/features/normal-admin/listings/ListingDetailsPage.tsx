@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, 
   MapPin, 
@@ -10,8 +10,6 @@ import {
   ExternalLink, 
   Edit3, 
   UtensilsCrossed,
-  Share2,
-  Calendar,
   FileText,
   MessageSquare
 } from 'lucide-react';
@@ -19,10 +17,9 @@ import { zipbiApi } from '@/lib/supabase/client';
 import { Business, MenuCategory, BusinessFeedback } from '@/types';
 import { Card } from '@/components/shared/Card';
 import { Button } from '@/components/shared/Button';
-import { Badge } from '@/components/shared/Badge';
 import { Modal } from '@/components/shared/Modal';
 import { LocationPickerMap } from '@/components/map/LocationPickerMap';
-import { formatDate, formatDateTime, formatRelativeTime, formatPriceLevel, getDisplayTimings } from '@/lib/utils/formatters';
+import { formatDateTime, formatPriceLevel, getDisplayTimings } from '@/lib/utils/formatters';
 
 export const ListingDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -40,7 +37,7 @@ export const ListingDetailsPage: React.FC = () => {
   const [confirmationNotes, setConfirmationNotes] = useState('');
   const [isSubmittingConfirm, setIsSubmittingConfirm] = useState(false);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (!id) return;
     try {
       setIsLoading(true);
@@ -62,7 +59,7 @@ export const ListingDetailsPage: React.FC = () => {
           const { mediaStorage } = await import('@/lib/services/mediaStorage');
           const signed = await mediaStorage.getSignedUrl('business-submissions', biz.cover_image_storage_path, 7200);
           setCoverPreviewUrl(signed);
-        } catch (_) {
+        } catch {
           setCoverPreviewUrl(biz.cover_photo_url);
         }
       } else {
@@ -74,7 +71,7 @@ export const ListingDetailsPage: React.FC = () => {
           const { mediaStorage } = await import('@/lib/services/mediaStorage');
           const signed = await mediaStorage.getSignedUrl('menu-submissions', biz.menu_pdf_storage_path, 7200);
           setMenuPdfPreviewUrl(signed);
-        } catch (_) {
+        } catch {
           setMenuPdfPreviewUrl(biz.menu_pdf_drive_link || '');
         }
       } else {
@@ -85,11 +82,11 @@ export const ListingDetailsPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [id, navigate]);
 
   useEffect(() => {
     loadData();
-  }, [id]);
+  }, [loadData]);
 
   const handleConfirmReverification = async () => {
     if (!business) return;

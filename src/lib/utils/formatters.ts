@@ -88,34 +88,8 @@ export function getGreeting(): string {
   return 'Good evening';
 }
 
-export interface PriceLevelOption {
-  value: 'budget' | 'mid_range' | 'premium' | 'luxury';
-  label: string;
-  description: string;
-}
-
-export const PRICE_LEVEL_OPTIONS: PriceLevelOption[] = [
-  {
-    value: 'budget',
-    label: 'Budget-friendly',
-    description: 'Affordable pricing.',
-  },
-  {
-    value: 'mid_range',
-    label: 'Mid-range',
-    description: 'Moderate pricing.',
-  },
-  {
-    value: 'premium',
-    label: 'Premium',
-    description: 'Higher-end pricing.',
-  },
-  {
-    value: 'luxury',
-    label: 'Luxury',
-    description: 'Exclusive, high-end experience.',
-  },
-];
+import { PRICE_LEVEL_OPTIONS, PriceLevelOption } from '@/constants';
+export { PRICE_LEVEL_OPTIONS, type PriceLevelOption };
 
 export function formatPriceLevel(level?: string | null): string {
   if (!level) return '';

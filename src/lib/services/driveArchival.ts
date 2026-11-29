@@ -1,4 +1,4 @@
-import { supabase, zipbiApi } from '@/lib/supabase/client';
+import { supabase } from '@/lib/supabase/client';
 import { mediaStorage } from './mediaStorage';
 import { Business } from '@/types';
 
@@ -126,7 +126,9 @@ class DriveArchivalService {
       if (!rpcErr && rpcData?.success) {
         return;
       }
-    } catch (_) {}
+    } catch {
+      // Fallback if RPC is unavailable
+    }
 
     // Fallback direct update
     await supabase.from('businesses').update({

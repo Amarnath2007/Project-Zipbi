@@ -1,25 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { MapPin, Search, Plus, Check, ChevronDown, X } from 'lucide-react';
 import { zipbiApi } from '@/lib/supabase/client';
+import { PREDEFINED_COIMBATORE_LOCALITIES } from '@/constants';
 
-export const PREDEFINED_COIMBATORE_LOCALITIES = [
-  'RS Puram',
-  'Gandhipuram',
-  'Peelamedu',
-  'Saibaba Colony',
-  'Race Course',
-  'Town Hall',
-  'Avinashi Road',
-  'Singanallur',
-  'Saravanampatti',
-  'Vadavalli',
-  'Ganapathy',
-  'Ramanathapuram',
-  'Ukkadam',
-  'Kuniyamuthur',
-  'Kalapatti',
-  'Thudiyalur',
-];
+export { PREDEFINED_COIMBATORE_LOCALITIES };
 
 interface Props {
   value: string;

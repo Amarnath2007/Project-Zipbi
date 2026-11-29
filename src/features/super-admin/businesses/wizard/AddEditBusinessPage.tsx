@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link, useParams, useLocation } from 'react-router-dom';
-import { ArrowLeft, Check, ChevronRight, Save, Send, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Save, Send } from 'lucide-react';
 import { zipbiApi } from '@/lib/supabase/client';
 import { Button } from '@/components/shared/Button';
 import { Card } from '@/components/shared/Card';

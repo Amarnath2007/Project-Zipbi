@@ -29,12 +29,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileSidebar }) => {
           </button>
         )}
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <span>{greeting}, {firstName}.</span>
-            <span className="text-xl">👋</span>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            {greeting}, {firstName}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Here's what's happening with ZipBi today.
+            Platform overview and verified business directory status.
           </p>
         </div>
       </div>
