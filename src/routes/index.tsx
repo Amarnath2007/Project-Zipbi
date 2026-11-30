@@ -90,6 +90,8 @@ export const AppRoutes: React.FC = () => {
         {/* Public Routes */}
         <Route path="/login" element={<LoginPage />} />
         <Route path="/explore" element={<PublicDirectoryPage />} />
+        <Route path="/directory" element={<Navigate to="/explore" replace />} />
+        <Route path="/cafes" element={<Navigate to="/explore" replace />} />
         <Route path="/auth/accept-invite" element={<AcceptInvitePage />} />
 
         {/* Normal Admin Protected Routes */}
