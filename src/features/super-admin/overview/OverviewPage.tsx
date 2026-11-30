@@ -303,7 +303,7 @@ export const OverviewPage: React.FC = () => {
                           <td className="py-2.5 px-3 align-middle text-slate-600">
                             <div className="flex items-center gap-1.5">
                               <UserIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                              <span className="truncate">{biz.created_by_name || 'Admin'}</span>
+                              <span className="truncate">{biz.created_by_name || 'Unknown Admin'}</span>
                             </div>
                           </td>
 

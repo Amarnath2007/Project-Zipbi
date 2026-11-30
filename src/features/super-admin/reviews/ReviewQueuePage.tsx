@@ -114,7 +114,7 @@ export const ReviewQueuePage: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-1.5 min-w-0">
                       <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate">{biz.created_by_name || 'Admin'}</span>
+                      <span className="truncate">{biz.created_by_name || 'Unknown Admin'}</span>
                     </div>
                   </div>
 
@@ -202,7 +202,7 @@ export const ReviewQueuePage: React.FC = () => {
                       <td className="py-3 px-4 align-middle text-slate-600">
                         <div className="flex items-center gap-1.5">
                           <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="font-medium truncate">{biz.created_by_name || 'Admin'}</span>
+                          <span className="font-medium truncate">{biz.created_by_name || 'Unknown Admin'}</span>
                         </div>
                       </td>
 

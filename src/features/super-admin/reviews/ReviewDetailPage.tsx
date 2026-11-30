@@ -349,7 +349,7 @@ export const ReviewDetailPage: React.FC = () => {
             <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <div className="text-xs text-amber-900 leading-relaxed">
               <span className="font-bold">Pending Super Admin Approval.</span> Submitted by{' '}
-              <strong className="underline decoration-amber-400">{business.created_by_name || 'Admin'}</strong> on{' '}
+              <strong className="underline decoration-amber-400">{business.created_by_name || 'Unknown Admin'}</strong> on{' '}
               {business.submitted_at ? formatDateTime(business.submitted_at) : 'Recently'}.
               Verify menu completeness and map accuracy before publishing.
             </div>
@@ -730,7 +730,7 @@ export const ReviewDetailPage: React.FC = () => {
         isOpen={isFeedbackModalOpen}
         onClose={() => setIsFeedbackModalOpen(false)}
         title="Send Review Feedback"
-        subtitle={`Send a review note to ${business.created_by_name || 'the submitting admin'} without changing listing status.`}
+        subtitle={`Send a review note to ${business.created_by_name || 'Unknown Admin'} without changing listing status.`}
         footer={
           <div className="flex items-center justify-end gap-2.5">
             <Button
@@ -783,7 +783,7 @@ export const ReviewDetailPage: React.FC = () => {
         isOpen={isReverificationModalOpen}
         onClose={() => setIsReverificationModalOpen(false)}
         title="Require Reverification"
-        subtitle={`Flag "${business.name}" as requiring confirmation or corrections from ${business.created_by_name || 'the submitting admin'}.`}
+        subtitle={`Flag "${business.name}" as requiring confirmation or corrections from ${business.created_by_name || 'Unknown Admin'}.`}
         footer={
           <div className="flex items-center justify-end gap-2.5">
             <Button
@@ -836,7 +836,7 @@ export const ReviewDetailPage: React.FC = () => {
         isOpen={isRequestChangesOpen}
         onClose={() => setIsRequestChangesOpen(false)}
         title="Request Changes on Business Listing"
-        subtitle={`Return "${business.name}" to Draft status and send feedback to ${business.created_by_name || 'the submitting admin'}.`}
+        subtitle={`Return "${business.name}" to Draft status and send feedback to ${business.created_by_name || 'Unknown Admin'}.`}
         footer={
           <div className="flex items-center justify-end gap-2.5">
             <Button

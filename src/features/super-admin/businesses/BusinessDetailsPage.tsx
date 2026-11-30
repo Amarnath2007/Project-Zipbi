@@ -18,7 +18,9 @@ import {
   RotateCcw,
   FileText,
   AlertTriangle,
-  RefreshCw
+  RefreshCw,
+  User,
+  Calendar
 } from 'lucide-react';
 import { zipbiApi } from '@/lib/supabase/client';
 import { Business, MenuCategory, MenuItem, ActivityLog, FoodType } from '@/types';
@@ -29,7 +31,7 @@ import { Modal } from '@/components/shared/Modal';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { LocationPickerMap } from '@/components/map/LocationPickerMap';
 import { parseGoogleDriveUrl, validateImageUrl } from '@/lib/utils/gdrive';
-import { formatDateTime, formatPriceLevel, getDisplayTimings } from '@/lib/utils/formatters';
+import { formatDateTime, formatDate, formatPriceLevel, getDisplayTimings } from '@/lib/utils/formatters';
 
 export const BusinessDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -440,6 +442,22 @@ export const BusinessDetailsPage: React.FC = () => {
                   <div className="flex items-center gap-1.5 text-slate-800">
                     <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <span>{business.phone || 'None'}</span>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-slate-400 font-semibold block mb-1">Created By:</span>
+                  <div className="flex items-center gap-1.5 text-slate-800">
+                    <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span className="font-semibold text-slate-900">{business.created_by_name || 'Unknown Admin'}</span>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-slate-400 font-semibold block mb-1">Created Date:</span>
+                  <div className="flex items-center gap-1.5 text-slate-800">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>{formatDate(business.created_at)}</span>
                   </div>
                 </div>
               </div>
@@ -870,7 +888,7 @@ export const BusinessDetailsPage: React.FC = () => {
                   <div>
                     <div className="font-semibold text-slate-800">{log.description}</div>
                     <div className="text-[11px] text-slate-400 mt-0.5">
-                      By <span className="font-medium text-slate-600">{log.performed_by_name || 'Admin'}</span>
+                      By <span className="font-medium text-slate-600">{log.performed_by_name || 'Unknown Admin'}</span>
                     </div>
                   </div>
                   <div className="text-[11px] text-slate-400 whitespace-nowrap">

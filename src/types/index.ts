@@ -77,6 +77,11 @@ export interface Business {
   status: BusinessStatus;
   created_by: string;
   created_by_name?: string;
+  creator?: {
+    id: string;
+    full_name: string;
+    role?: AdminRole;
+  } | null;
   submitted_at?: string;
   approved_by?: string;
   approved_by_name?: string;
@@ -135,6 +140,11 @@ export interface ActivityLog {
   performed_by?: string;
   performed_by_name?: string;
   performed_by_role?: AdminRole;
+  performer?: {
+    id: string;
+    full_name: string;
+    role?: AdminRole;
+  } | null;
   action_type: 
     | 'BUSINESS_CREATED'
     | 'BUSINESS_SUBMITTED'

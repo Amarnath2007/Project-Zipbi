@@ -251,7 +251,10 @@ export const zipbiApi = {
       try {
         let query = supabase
           .from('businesses')
-          .select('id, name, category, price_level, locality, address, phone, shop_timings, opening_hours, cover_photo_url, status, is_archived, created_at, created_by, submitted_at, review_notes, google_maps_url, menu_pdf_drive_link, menu_pdf_drive_id, latitude, longitude, reverification_required, reverification_reason, reverification_requested_by, reverification_requested_at, reverification_completed_at, last_edited_by, last_edited_at')
+          .select(`
+            id, name, category, price_level, locality, address, phone, shop_timings, opening_hours, cover_photo_url, status, is_archived, created_at, created_by, submitted_at, review_notes, google_maps_url, menu_pdf_drive_link, menu_pdf_drive_id, latitude, longitude, reverification_required, reverification_reason, reverification_requested_by, reverification_requested_at, reverification_completed_at, last_edited_by, last_edited_at,
+            creator:created_by(id, full_name, role)
+          `)
           .eq('status', 'submitted')
           .eq('is_archived', false)
           .order('submitted_at', { ascending: false });
@@ -262,7 +265,10 @@ export const zipbiApi = {
 
         const { data, error } = await query;
         if (error) throw error;
-        return (data as Business[]) || [];
+        return ((data || []).map((row: any) => ({
+          ...row,
+          created_by_name: row.creator?.full_name || 'Unknown Admin',
+        }))) as Business[];
       } catch (err) {
         console.error('Error fetching pending reviews from Supabase:', err);
         return [];
@@ -343,7 +349,7 @@ export const zipbiApi = {
       try {
         let query = supabase
           .from('activity_logs')
-          .select('*')
+          .select('*, performer:performed_by(id, full_name, role)')
           .order('created_at', { ascending: false })
           .limit(limit);
 
@@ -353,7 +359,11 @@ export const zipbiApi = {
 
         const { data, error } = await query;
         if (error) throw error;
-        return (data as ActivityLog[]) || [];
+        return ((data || []).map((row: any) => ({
+          ...row,
+          performed_by_name: row.performer?.full_name || 'Unknown Admin',
+          performed_by_role: row.performer?.role || row.performed_by_role || 'ADMIN',
+        }))) as ActivityLog[];
       } catch (err) {
         console.error('Error fetching activity logs from Supabase:', err);
         return [];
@@ -382,9 +392,9 @@ export const zipbiApi = {
         const from = (page - 1) * pageSize;
         const to = from + pageSize - 1;
 
-        // Optimized column projection - exclude bulky JSONB or text when listing
+        // Optimized column projection with creator admin join
         let query = supabase.from('businesses').select(
-          'id, name, category, price_level, locality, address, phone, shop_timings, opening_hours, cover_photo_url, status, is_archived, created_at, created_by, submitted_at, approved_at, approved_by, google_maps_url, menu_pdf_drive_link, menu_pdf_drive_id, reverification_required, reverification_reason, reverification_requested_by, reverification_requested_at, reverification_completed_at, last_edited_by, last_edited_at',
+          `id, name, category, price_level, locality, address, phone, shop_timings, opening_hours, cover_photo_url, status, is_archived, created_at, created_by, submitted_at, approved_at, approved_by, google_maps_url, menu_pdf_drive_link, menu_pdf_drive_id, reverification_required, reverification_reason, reverification_requested_by, reverification_requested_at, reverification_completed_at, last_edited_by, last_edited_at, creator:created_by(id, full_name, role)`,
           { count: 'exact' }
         );
 
@@ -429,8 +439,13 @@ export const zipbiApi = {
         const total = count || 0;
         const totalPages = Math.ceil(total / pageSize);
 
+        const mappedData = ((data || []).map((row: any) => ({
+          ...row,
+          created_by_name: row.creator?.full_name || 'Unknown Admin',
+        }))) as Business[];
+
         return {
-          data: (data as Business[]) || [],
+          data: mappedData,
           total,
           page,
           totalPages,
@@ -447,12 +462,17 @@ export const zipbiApi = {
       try {
         const { data, error } = await supabase
           .from('businesses')
-          .select('*')
+          .select('*, creator:created_by(id, full_name, role)')
           .eq('id', id)
           .maybeSingle();
 
         if (error) throw error;
-        return data as Business;
+        if (!data) return null;
+
+        return {
+          ...data,
+          created_by_name: (data as any).creator?.full_name || 'Unknown Admin',
+        } as Business;
       } catch (err) {
         console.error('Error getting business by id:', err);
         return null;
@@ -1373,7 +1393,7 @@ export const zipbiApi = {
       try {
         let query = supabase
           .from('businesses')
-          .select('id, name, category, price_level, locality, address, phone, shop_timings, opening_hours, cover_photo_url, status, is_archived, created_at, created_by, submitted_at, updated_at, review_notes, google_maps_url, menu_pdf_drive_link, menu_pdf_drive_id, reverification_required, reverification_reason, reverification_requested_by, reverification_requested_at, reverification_completed_at, last_edited_by, last_edited_at')
+          .select('id, name, category, price_level, locality, address, phone, shop_timings, opening_hours, cover_photo_url, status, is_archived, created_at, created_by, submitted_at, updated_at, review_notes, google_maps_url, menu_pdf_drive_link, menu_pdf_drive_id, reverification_required, reverification_reason, reverification_requested_by, reverification_requested_at, reverification_completed_at, last_edited_by, last_edited_at, creator:created_by(id, full_name, role)')
           .eq('created_by', adminId)
           .eq('is_archived', false);
 
@@ -1393,7 +1413,10 @@ export const zipbiApi = {
 
         const { data, error } = await query;
         if (error) throw error;
-        return (data as Business[]) || [];
+        return ((data || []).map((row: any) => ({
+          ...row,
+          created_by_name: row.creator?.full_name || 'Unknown Admin',
+        }))) as Business[];
       } catch (err) {
         console.error('Error fetching normal admin businesses:', err);
         return [];

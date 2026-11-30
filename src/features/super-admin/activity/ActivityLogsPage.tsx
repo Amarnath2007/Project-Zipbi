@@ -180,7 +180,7 @@ export const ActivityLogsPage: React.FC = () => {
                     <td className="py-3.5 px-4 text-slate-600 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <User className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{log.performed_by_name || 'System Admin'}</span>
+                        <span>{log.performed_by_name || 'Unknown Admin'}</span>
                       </div>
                     </td>
 
@@ -247,7 +247,7 @@ export const ActivityLogsPage: React.FC = () => {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-400 font-semibold">Performed By:</span>
-                <span className="text-slate-800">{selectedLog.performed_by_name || 'System Admin'} ({selectedLog.performed_by_role || 'ADMIN'})</span>
+                <span className="text-slate-800">{selectedLog.performed_by_name || 'Unknown Admin'} ({selectedLog.performed_by_role || 'ADMIN'})</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-400 font-semibold">Target Business:</span>

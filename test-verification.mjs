@@ -494,4 +494,47 @@ assert.strictEqual(canAccessSuperAdminRoutes('ADMIN'), false);
 assert.strictEqual(canAccessSuperAdminRoutes(null), false);
 console.log('✔ Authorization matrix strictly restricts permanent deletion and publishing to Super Admin.');
 
+// 11. Business Creator & Activity Performer Resolution Test
+console.log('Testing Business Creator & Activity Performer Name Resolution...');
+function mapBusinessCreatorName(row) {
+  return row.creator?.full_name || 'Unknown Admin';
+}
+
+function mapActivityPerformerName(row) {
+  return row.performer?.full_name || 'Unknown Admin';
+}
+
+const sampleBizWithAdmin = {
+  id: 'biz-1',
+  name: 'Rest in Peace',
+  created_by: 'bcfe9f39-672b-4743-98cb-651d5fa57914',
+  creator: { id: 'bcfe9f39-672b-4743-98cb-651d5fa57914', full_name: 'Sadhana Shree A', role: 'ADMIN' },
+};
+
+const sampleBizWithoutAdmin = {
+  id: 'biz-2',
+  name: 'Legacy Cafe',
+  created_by: '00000000-0000-0000-0000-000000000000',
+  creator: null,
+};
+
+assert.strictEqual(mapBusinessCreatorName(sampleBizWithAdmin), 'Sadhana Shree A');
+assert.strictEqual(mapBusinessCreatorName(sampleBizWithoutAdmin), 'Unknown Admin');
+
+const sampleActivityWithAdmin = {
+  id: 'act-1',
+  performed_by: 'bcfe9f39-672b-4743-98cb-651d5fa57914',
+  performer: { id: 'bcfe9f39-672b-4743-98cb-651d5fa57914', full_name: 'Sadhana Shree A', role: 'ADMIN' },
+};
+
+const sampleActivityWithoutAdmin = {
+  id: 'act-2',
+  performed_by: null,
+  performer: null,
+};
+
+assert.strictEqual(mapActivityPerformerName(sampleActivityWithAdmin), 'Sadhana Shree A');
+assert.strictEqual(mapActivityPerformerName(sampleActivityWithoutAdmin), 'Unknown Admin');
+console.log('✔ Business creator & activity performer name mapping verified.');
+
 console.log('\n--- ALL VERIFICATION TESTS PASSED SUCCESSFULLY! ---');
